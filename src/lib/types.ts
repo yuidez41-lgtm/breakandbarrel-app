@@ -1,0 +1,186 @@
+export type Role = "owner" | "manager" | "cashier" | "waiter";
+
+export interface Staff {
+  id: string;
+  name: string;
+  role: Role;
+  pin: string;
+}
+
+export interface RatePlan {
+  id: string;
+  name: string;
+  hourlyRate: number;
+  minimumMins: number;
+  roundingMins: number; // 1 = per minute
+  graceMins: number;
+}
+
+export interface TableDef {
+  id: string;
+  number: number;
+  name: string;
+  group: string;
+  ratePlanId: string;
+  reservedFor?: { name: string; time: string };
+  closed?: boolean; // needs cleaning / out of service
+  closedNote?: string;
+}
+
+export interface Pause {
+  from: number;
+  to?: number;
+  reason: string;
+}
+
+export interface Session {
+  id: string;
+  tableId: string;
+  startedAt: number;
+  endedAt?: number;
+  pauses: Pause[];
+  mode: "open" | "prepaid";
+  prepaidMins: number; // total prepaid minutes (sum of blocks)
+  prepaidPaid: number; // pesos already collected for prepaid blocks
+  plan: RatePlan; // snapshot at start
+  customer: string;
+  status: "active" | "ended" | "billed";
+  alerted10?: boolean;
+  alerted5?: boolean;
+}
+
+export interface OrderItem {
+  id: string;
+  menuItemId: string;
+  name: string;
+  qty: number;
+  price: number;
+  note?: string;
+  station: "bar" | "kitchen" | "none";
+  status: "new" | "preparing" | "served";
+  voided?: { reason: string; by: string };
+  at: number;
+}
+
+export interface Tab {
+  id: string;
+  name: string;
+  status: "open" | "billed";
+  createdAt: number;
+}
+
+export interface Order {
+  id: string;
+  sessionId?: string;
+  tabId?: string;
+  items: OrderItem[];
+}
+
+export interface MenuItem {
+  id: string;
+  name: string;
+  category: string;
+  price: number;
+  station: "bar" | "kitchen" | "none";
+  stock?: number; // undefined = untracked
+  active: boolean;
+}
+
+export type PayMethod = "cash" | "gcash" | "card";
+
+export interface Payment {
+  method: PayMethod;
+  amount: number;
+  ref?: string;
+}
+
+export interface BillLine {
+  label: string;
+  qty: number;
+  amount: number;
+}
+
+export interface Bill {
+  id: string;
+  no: number;
+  at: number;
+  sessionId?: string;
+  tabId?: string;
+  tableLabel: string;
+  lines: BillLine[];
+  timeCharge: number;
+  itemsTotal: number;
+  discountLabel: string;
+  discount: number;
+  total: number;
+  payments: Payment[];
+  change: number;
+  cashier: string;
+  shiftId?: string;
+  minutes?: number;
+}
+
+export interface CashMove {
+  id: string;
+  at: number;
+  amount: number; // + in, - out
+  reason: string;
+  by: string;
+}
+
+export interface Shift {
+  id: string;
+  openedAt: number;
+  openedBy: string;
+  startingCash: number;
+  cashMoves: CashMove[];
+  closedAt?: number;
+  closedBy?: string;
+  countedCash?: number;
+  expectedCash?: number;
+  variance?: number;
+}
+
+export interface Reservation {
+  id: string;
+  tableId?: string;
+  name: string;
+  phone: string;
+  time: string;
+  partySize: number;
+  status: "booked" | "seated" | "cancelled" | "waitlist";
+}
+
+export interface AuditLog {
+  id: string;
+  at: number;
+  actor: string;
+  action: string;
+  target: string;
+  detail?: string;
+}
+
+export interface Settings {
+  businessName: string;
+  address: string;
+  phone: string;
+  receiptFooter: string;
+  nextBillNo: number;
+  scDiscountPct: number;
+  soundOn: boolean;
+}
+
+export interface DB {
+  settings: Settings;
+  staff: Staff[];
+  ratePlans: RatePlan[];
+  tables: TableDef[];
+  sessions: Session[];
+  tabs: Tab[];
+  orders: Order[];
+  menu: MenuItem[];
+  bills: Bill[];
+  shifts: Shift[];
+  reservations: Reservation[];
+  audit: AuditLog[];
+}
