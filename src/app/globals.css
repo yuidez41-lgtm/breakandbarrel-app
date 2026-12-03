@@ -1,26 +1,49 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-night: #0e0e0f;
+  --color-surface: #18181a;
+  --color-surface2: #232326;
+  --color-line: #33333a;
+  --color-amber: #f5a524;
+  --color-ember: #e8641b;
+  --color-gold: #d9b23a;
+  --color-ink: #f4f1ea;
+  --color-mute: #9a968c;
+  --color-ok: #3fb97a;
+  --color-danger: #e5484d;
+  --color-violet: #8e6bd8;
+  --color-slate: #7d8da6;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-montserrat), "Montserrat", sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html, body { background: var(--color-night); color: var(--color-ink); }
+body { font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+.num { font-variant-numeric: tabular-nums; }
+.glow { box-shadow: 0 0 0 1px rgba(245,165,36,.5), 0 0 22px rgba(245,165,36,.18); }
+.pulse-soft { animation: pulseSoft 1.6s ease-in-out infinite; }
+.pulse-hard { animation: pulseHard 1s ease-in-out infinite; }
+@keyframes pulseSoft { 0%,100% { box-shadow: 0 0 0 1px rgba(232,100,27,.6), 0 0 8px rgba(232,100,27,.2);} 50% { box-shadow: 0 0 0 1px rgba(232,100,27,.9), 0 0 26px rgba(232,100,27,.5);} }
+@keyframes pulseHard { 0%,100% { box-shadow: 0 0 0 1px rgba(229,72,77,.6), 0 0 8px rgba(229,72,77,.2);} 50% { box-shadow: 0 0 0 2px rgba(229,72,77,1), 0 0 30px rgba(229,72,77,.6);} }
+@keyframes slideIn { from { transform: translateX(24px); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes slideUp { from { transform: translateY(40px); opacity: 0 } to { transform: none; opacity: 1 } }
+.slide-in { animation: slideIn .18s ease-out; }
+.slide-up { animation: slideUp .2s ease-out; }
+button { touch-action: manipulation; }
+input, select, textarea { color-scheme: dark; }
+
+/* Receipt printing */
+#receipt { display: none; }
+@media print {
+  body * { visibility: hidden !important; }
+  #receipt, #receipt * { visibility: visible !important; }
+  #receipt { display: block !important; position: absolute; left: 0; top: 0; width: 76mm; color: #000; background: #fff; font-family: "Courier New", monospace; font-size: 12px; padding: 2mm; }
+  html, body { background: #fff !important; }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-}
+/* dark, slim scrollbars */
+* { scrollbar-width: thin; scrollbar-color: #3a3a42 transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: #3a3a42; border-radius: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }

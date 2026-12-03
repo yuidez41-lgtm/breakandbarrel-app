@@ -1,0 +1,19 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      BB_SYNC_KEY: ${BB_SYNC_KEY:-}   # set in .env; devices enter the same key in Settings
+    volumes:
+      - bb-data:/data                 # the shop's data lives here; back this up daily
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy-data:/data
+    depends_on: [app]
+volumes:
+  bb-data:
+  caddy-data:

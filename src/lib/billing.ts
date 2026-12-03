@@ -65,6 +65,19 @@ export interface TimeCharge {
   due: number; // amount still to collect for time
 }
 
+/** Minutes charged for time played past a prepaid block: grace first, then whole steps (e.g. 30 min). */
+export function overtimeMins(over: number, roundTo: number, grace: number) {
+  const x = Math.max(0, over - grace);
+  return roundTo > 1 ? Math.ceil(x / roundTo - 1e-9) * roundTo : Math.ceil(x - 1e-9);
+}
+
+/** How much play time a payment buys, in whole steps (default 30 min). Never below the plan minimum when it can cover it. */
+export function minsForAmount(amount: number, plan: { hourlyRate: number; roundingMins: number }) {
+  const step = plan.roundingMins > 1 ? plan.roundingMins : 30;
+  const mins = (amount / plan.hourlyRate) * 60;
+  return Math.floor(mins / step + 1e-9) * step;
+}
+
 /** billable = max(round(end - start - pauses), minimum). Prepaid blocks are a floor. */
 export function timeCharge(s: Session, now: number): TimeCharge {
   const mins = playedMs(s, now) / 60000;
@@ -72,7 +85,7 @@ export function timeCharge(s: Session, now: number): TimeCharge {
   let billable = Math.max(roundMins(mins, p.roundingMins, p.graceMins), p.minimumMins);
   if (s.mode === "prepaid") {
     if (mins <= s.prepaidMins) billable = s.prepaidMins;
-    else billable = s.prepaidMins + Math.ceil(mins - s.prepaidMins - p.graceMins);
+    else billable = s.prepaidMins + overtimeMins(mins - s.prepaidMins, p.roundingMins, p.graceMins);
   }
   const amount = Math.round((billable / 60) * p.hourlyRate * 100) / 100;
   return { minutes: billable, amount, prepaid: s.prepaidPaid, due: Math.max(0, amount - s.prepaidPaid) };
@@ -83,3 +96,19 @@ export const liveItems = (orders: Order[]): OrderItem[] =>
 
 export const itemsTotal = (orders: Order[]) =>
   liveItems(orders).reduce((a, i) => a + i.price * i.qty, 0);
+
+export interface Overtime { ms: number; mins: number; charge: number }
+
+/** Time played beyond a prepaid block, and what it adds to the bill (after the grace minutes). */
+export function overtime(s: Session, now: number): Overtime | null {
+  if (s.mode !== "prepaid") return null;
+  const ms = playedMs(s, now) - s.prepaidMins * 60000;
+  if (ms <= 0) return null;
+  const mins = overtimeMins(ms / 60000, s.plan.roundingMins, s.plan.graceMins);
+  return { ms, mins, charge: Math.round((mins / 60) * s.plan.hourlyRate * 100) / 100 };
+}
+
+export const fmtMins = (m: number) => {
+  const h = Math.floor(m / 60), r = Math.round(m % 60);
+  return h ? (r ? `${h}h ${r}m` : `${h} hr`) : `${r} min`;
+};

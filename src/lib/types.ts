@@ -57,7 +57,7 @@ export interface OrderItem {
   price: number;
   note?: string;
   station: "bar" | "kitchen" | "none";
-  status: "new" | "preparing" | "served";
+  status: "new" | "preparing" | "ready" | "served";
   voided?: { reason: string; by: string };
   at: number;
 }
@@ -149,6 +149,7 @@ export interface Reservation {
   time: string;
   partySize: number;
   status: "booked" | "seated" | "cancelled" | "waitlist";
+  createdAt?: number;
 }
 
 export interface AuditLog {

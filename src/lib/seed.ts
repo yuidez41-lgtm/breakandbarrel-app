@@ -15,8 +15,8 @@ export function seedDB(): DB {
     id: `t${i + 1}`,
     number: i + 1,
     name: `Table ${i + 1}`,
-    group: i < 8 ? "Standard" : "VIP",
-    ratePlanId: i < 8 ? "rp-std" : "rp-vip",
+    group: "Standard",
+    ratePlanId: "rp-std",
   }));
   return {
     settings: {
@@ -35,9 +35,7 @@ export function seedDB(): DB {
       { id: "s4", name: "Waiter", role: "waiter", pin: "3333" },
     ],
     ratePlans: [
-      { id: "rp-std", name: "Standard", hourlyRate: 150, minimumMins: 30, roundingMins: 15, graceMins: 5 },
-      { id: "rp-vip", name: "VIP", hourlyRate: 250, minimumMins: 60, roundingMins: 30, graceMins: 5 },
-      { id: "rp-hh", name: "Happy Hour", hourlyRate: 100, minimumMins: 30, roundingMins: 15, graceMins: 5 },
+      { id: "rp-std", name: "Standard", hourlyRate: 150, minimumMins: 60, roundingMins: 30, graceMins: 5 },
     ],
     tables,
     sessions: [],
