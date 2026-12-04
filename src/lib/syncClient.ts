@@ -49,7 +49,7 @@ export async function pairDevice(username: string, password: string): Promise<st
 }
 
 export function setSyncKey(k: string) {
-  localStorage.setItem(KEY, k);
+  localStorage.setItem(KEY, k.trim());
   restart();
 }
 

@@ -27,12 +27,12 @@ async function staffById(id: string, fresh = false): Promise<Staff | undefined> 
 }
 
 export async function authorized(req: Request): Promise<boolean> {
-  const key = process.env.BB_SYNC_KEY;
+  const key = process.env.BB_SYNC_KEY?.trim(); // a pasted value may carry a stray space or line break
   // on the internet the data (sales, staff PINs) is never served without a key
   if (cloudMode()) { if (!key) return false; }
   else if (process.env.VERCEL) return false; // no store connected, or not the live main deployment
   else if (!key) return true;
-  const given = req.headers.get("x-bb-key") || new URL(req.url).searchParams.get("k") || "";
+  const given = (req.headers.get("x-bb-key") || new URL(req.url).searchParams.get("k") || "").trim();
   if (safeEqual(given, key)) return true;
 
   const [kind, id, sig] = given.split(".");
@@ -58,7 +58,7 @@ export type PairResult = { ok: true; token: string } | { ok: false; status: numb
 
 /** Exchanges a username and password for a device token. */
 export async function pair(username: string, password: string, address: string): Promise<PairResult> {
-  const key = process.env.BB_SYNC_KEY;
+  const key = process.env.BB_SYNC_KEY?.trim(); // a pasted value may carry a stray space or line break
   if (!key || !databaseAllowed() || (process.env.VERCEL && !cloudMode()))
     return { ok: false, status: 503, error: "This site is not set up for connecting devices yet." };
   const name = usernameOf({ name: username });
