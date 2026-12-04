@@ -269,7 +269,7 @@ function RateCard({ p }: { p: RatePlan }) {
 }
 
 const ROLE_TONE: Record<Role, "amber" | "violet" | "slate" | "mute"> = { owner: "amber", manager: "violet", cashier: "slate", waiter: "mute", setter: "amber", kitchen: "violet" };
-const ROLE_HINT: Record<Role, string> = { owner: "Everything", manager: "Sales, settings, voids", cashier: "Tables, history, payments", waiter: "Tables only", setter: "Rack and call requests", kitchen: "Food and drink orders" };
+const ROLE_HINT: Record<Role, string> = { owner: "Everything", manager: "Sales, settings, voids", cashier: "Tables, history, payments", waiter: "Tables and orders, no payments", setter: "Rack and call requests", kitchen: "Food and drink orders" };
 
 function StaffSettings() {
   const d = useDB();

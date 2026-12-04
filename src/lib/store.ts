@@ -118,6 +118,8 @@ export function verifyManagerPin(pin: string): Staff | null {
   return s ?? null;
 }
 export const isManager = (s?: Staff | null) => !!s && (s.role === "manager" || s.role === "owner");
+/** Waiters run tables and orders; money is taken by the cashier or a manager. */
+export const canTakePayment = (s?: Staff | null) => isManager(s) || s?.role === "cashier";
 
 function audit(actor: string, action: string, target: string, detail?: string) {
   mutate((d) => log(d, actor, action, target, detail));

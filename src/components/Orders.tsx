@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { ChefHat, ClipboardList, Plus, Receipt, Send, Check, UtensilsCrossed, Users, Flame, CircleCheck, ArrowRight, Wine, ShoppingBag, TabletSmartphone, Wallet } from "lucide-react";
-import { actions, ordersFor, useDB } from "@/lib/store";
+import { actions, ordersFor, useDB, canTakePayment } from "@/lib/store";
 import { fmtMins, fmtTime, peso, playedMs } from "@/lib/billing";
 import { useUser } from "@/lib/useUser";
 import type { DB, OrderItem } from "@/lib/types";
@@ -68,6 +68,7 @@ export default function Orders() {
   const [newOpen, setNewOpen] = useState(false);
   const [name, setName] = useState("");
   const by = user?.name ?? "?";
+  const canPay = canTakePayment(user);
 
   const srcs = useMemo(() => sources(d, now), [d, now]);
   const queueCount = pendingCount(d);
@@ -151,11 +152,11 @@ export default function Orders() {
                     {ready.length > 0 && (
                       <Btn size="sm" className="bg-ok/15 text-ok hover:bg-ok/25" onClick={() => ready.forEach((i) => actions.setItemStatus(i.id, "served"))}><CircleCheck size={15} className="mr-1.5 inline -mt-0.5" />Mark {ready.reduce((a, i) => a + i.qty, 0)} ready items served</Btn>
                     )}
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className={cx("grid gap-2", (s.kind === "table" || canPay) && "grid-cols-2")}>
                       <Btn size="sm" onClick={() => (s.kind === "table" ? setTableOpen({ id: s.tableId!, view: "order" }) : setTabOpen(s.tabId!))}><Plus size={15} className="mr-1 inline -mt-0.5" />Add items</Btn>
                       {s.kind === "table"
                         ? <Btn size="sm" v="ghost" onClick={() => setTableOpen({ id: s.tableId!, view: "main" })}>Open table<ArrowRight size={14} className="ml-1 inline -mt-0.5" /></Btn>
-                        : <Btn size="sm" v="ghost" onClick={() => setPayTab(s.tabId!)}><Receipt size={15} className="mr-1.5 inline -mt-0.5" />Checkout</Btn>}
+                        : canPay && <Btn size="sm" v="ghost" onClick={() => setPayTab(s.tabId!)}><Receipt size={15} className="mr-1.5 inline -mt-0.5" />Checkout</Btn>}
                     </div>
                   </div>
                 </section>
@@ -179,7 +180,7 @@ export default function Orders() {
       {tabOpen && (
         <Modal title={d.tabs.find((t) => t.id === tabOpen)?.name ?? "Walk-in order"} onClose={() => setTabOpen(null)} wide>
           <OrderPanel target={{ tabId: tabOpen }} />
-          <div className="mt-4 flex justify-end"><Btn v="primary" onClick={() => { setPayTab(tabOpen); setTabOpen(null); }}><Receipt size={16} className="mr-1.5 inline -mt-0.5" />Checkout</Btn></div>
+          {canPay && <div className="mt-4 flex justify-end"><Btn v="primary" onClick={() => { setPayTab(tabOpen); setTabOpen(null); }}><Receipt size={16} className="mr-1.5 inline -mt-0.5" />Checkout</Btn></div>}
         </Modal>
       )}
       {payTab && <Checkout target={{ tabId: payTab }} onClose={() => setPayTab(null)} />}

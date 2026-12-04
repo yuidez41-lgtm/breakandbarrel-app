@@ -2,7 +2,7 @@
 import { FEATURES } from "@/lib/features";
 import { useState } from "react";
 import { Play, Pause, Plus, ArrowLeftRight, Wine, RotateCcw, Square, CalendarClock, Ban, ChevronLeft, Receipt, Infinity as Inf, Hourglass, Check } from "lucide-react";
-import { useDB, actions, ordersFor, activeSessionFor, isManager, computeCharges } from "@/lib/store";
+import { useDB, actions, ordersFor, activeSessionFor, isManager, canTakePayment, computeCharges } from "@/lib/store";
 import { minsForAmount, fmtDur, fmtMins, fmtTime, peso, playedMs, prepaidLeftMs, sessionState, isPaused, overtime } from "@/lib/billing";
 import { useUser } from "@/lib/useUser";
 import type { OrderItem } from "@/lib/types";
@@ -37,6 +37,7 @@ export default function TableSheet({ tableId, onClose, startView = "main", custo
   const [rTime, setRTime] = useState("");
   if (!t) return null;
   const by = user?.name ?? "?";
+  const canPay = canTakePayment(user);
   const state = s ? sessionState(s, now) : t.closed ? "closed" : t.reservedFor ? "reserved" : "available";
   const meta = STATE_META[state];
 
@@ -81,7 +82,7 @@ export default function TableSheet({ tableId, onClose, startView = "main", custo
           {waitingItems.map((i) => <OrderRow key={i.id} i={i} />)}
           <div className="mt-2 flex items-baseline justify-between border-t border-line pt-2"><span className="font-semibold">To pay</span><span className="num font-display text-2xl font-black text-amber">{peso(computeCharges(d, { tabId: waiting.id }, now).subtotal)}</span></div>
           <p className="mt-1 text-xs text-mute">Starting the clock moves this onto the table&apos;s bill.</p>
-          <Btn className="mt-3 w-full" onClick={() => { setCoId(waiting.id); setView("checkout"); }}><Receipt size={16} className="mr-1.5 inline -mt-0.5" />Take payment for the order only</Btn>
+          {canPay && <Btn className="mt-3 w-full" onClick={() => { setCoId(waiting.id); setView("checkout"); }}><Receipt size={16} className="mr-1.5 inline -mt-0.5" />Take payment for the order only</Btn>}
         </div>
       )}
 
@@ -249,7 +250,10 @@ export default function TableSheet({ tableId, onClose, startView = "main", custo
             <div className="text-xs text-mute">Pauses: {s.pauses.map((p) => `${fmtTime(p.from)} to ${p.to ? fmtTime(p.to) : "now"} (${p.reason || "no reason"})`).join(", ")}</div>
           )}
 
-          {s.status === "ended" && (
+          {!canPay && (s.status === "ended" || (s.mode === "prepaid" && due > 0)) && (
+            <p className="rounded-xl bg-night px-3 py-2.5 text-center text-sm text-mute">The cashier takes payment, {peso(due)}.</p>
+          )}
+          {canPay && s.status === "ended" && (
             <Btn v="primary" size="lg" className="w-full" onClick={collect}><Receipt size={18} className="mr-2 inline -mt-0.5" />Take payment, {peso(due)}</Btn>
           )}
           {s.status === "active" && s.mode === "open" && !early && (
@@ -258,7 +262,7 @@ export default function TableSheet({ tableId, onClose, startView = "main", custo
           {s.status === "active" && s.mode === "prepaid" && wrappingUp && (
             <Btn v="primary" size="lg" className="w-full" onClick={() => actions.end(by, s.id)}><Square size={16} className="mr-2 inline -mt-0.5" />{due > 0 ? "Finish and bill" : "Finish session"}</Btn>
           )}
-          {s.status === "active" && s.mode === "prepaid" && due > 0 && (
+          {canPay && s.status === "active" && s.mode === "prepaid" && due > 0 && (
             <Btn v={wrappingUp ? "soft" : "primary"} size="lg" className="w-full" onClick={collect}><Receipt size={18} className="mr-2 inline -mt-0.5" />Collect {peso(due)}, keep playing</Btn>
           )}
           {s.status === "active" && ((s.mode === "prepaid" && !wrappingUp) || early) && (
