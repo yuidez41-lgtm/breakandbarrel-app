@@ -62,7 +62,7 @@ export default function Orders() {
   const now = useNow(15000);
   const [view, setView] = useState<"guests" | "queue">("guests");
   const [station, setStation] = useState<"all" | "bar" | "kitchen">("all");
-  const [tableOpen, setTableOpen] = useState<string | null>(null);
+  const [tableOpen, setTableOpen] = useState<{ id: string; view: "main" | "order" } | null>(null);
   const [tabOpen, setTabOpen] = useState<string | null>(null);
   const [payTab, setPayTab] = useState<string | null>(null);
   const [newOpen, setNewOpen] = useState(false);
@@ -152,9 +152,9 @@ export default function Orders() {
                       <Btn size="sm" className="bg-ok/15 text-ok hover:bg-ok/25" onClick={() => ready.forEach((i) => actions.setItemStatus(i.id, "served"))}><CircleCheck size={15} className="mr-1.5 inline -mt-0.5" />Mark {ready.reduce((a, i) => a + i.qty, 0)} ready items served</Btn>
                     )}
                     <div className="grid grid-cols-2 gap-2">
-                      <Btn size="sm" onClick={() => (s.kind === "table" ? setTableOpen(s.tableId!) : setTabOpen(s.tabId!))}><Plus size={15} className="mr-1 inline -mt-0.5" />Add items</Btn>
+                      <Btn size="sm" onClick={() => (s.kind === "table" ? setTableOpen({ id: s.tableId!, view: "order" }) : setTabOpen(s.tabId!))}><Plus size={15} className="mr-1 inline -mt-0.5" />Add items</Btn>
                       {s.kind === "table"
-                        ? <Btn size="sm" v="ghost" onClick={() => setTableOpen(s.tableId!)}>Open table<ArrowRight size={14} className="ml-1 inline -mt-0.5" /></Btn>
+                        ? <Btn size="sm" v="ghost" onClick={() => setTableOpen({ id: s.tableId!, view: "main" })}>Open table<ArrowRight size={14} className="ml-1 inline -mt-0.5" /></Btn>
                         : <Btn size="sm" v="ghost" onClick={() => setPayTab(s.tabId!)}><Receipt size={15} className="mr-1.5 inline -mt-0.5" />Checkout</Btn>}
                     </div>
                   </div>
@@ -183,7 +183,7 @@ export default function Orders() {
         </Modal>
       )}
       {payTab && <Checkout target={{ tabId: payTab }} onClose={() => setPayTab(null)} />}
-      {tableOpen && <TableSheet tableId={tableOpen} startView="order" onClose={() => setTableOpen(null)} />}
+      {tableOpen && <TableSheet tableId={tableOpen.id} startView={tableOpen.view} onClose={() => setTableOpen(null)} />}
     </div>
   );
 }
