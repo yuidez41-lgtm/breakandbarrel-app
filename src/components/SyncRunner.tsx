@@ -13,7 +13,8 @@ export function SyncBadge({ className = "" }: { className?: string }) {
     online: ["bg-ok", "Synced"],
     connecting: ["bg-amber", "Connecting…"],
     offline: ["bg-danger", "Offline"],
-    off: ["bg-mute", "Local only"],
+    off: ["bg-danger", "Not syncing"],
+    locked: ["bg-danger", "Needs sync key"],
   } as const;
   const [dot, label] = map[s.state];
   return (

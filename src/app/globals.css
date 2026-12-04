@@ -38,7 +38,8 @@ input, select, textarea { color-scheme: dark; }
 @media print {
   body * { visibility: hidden !important; }
   #receipt, #receipt * { visibility: visible !important; }
-  #receipt { display: block !important; position: absolute; left: 0; top: 0; width: 76mm; color: #000; background: #fff; font-family: "Courier New", monospace; font-size: 12px; padding: 2mm; }
+  body:has(> #receipt) > *:not(#receipt) { display: none !important; }
+  #receipt { display: block !important; position: absolute; left: 0; top: 0; width: 76mm; color: #000; background: #fff; padding: 2mm; }
   html, body { background: #fff !important; }
 }
 

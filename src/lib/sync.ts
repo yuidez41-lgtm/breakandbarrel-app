@@ -37,7 +37,9 @@ export function diffDB(prev: DB, next: DB): Op[] {
       if (c === "orders") {
         const { items, ...meta } = r as unknown as { items: OrderItem[] } & Rec;
         const oldItems = new Map(((old as unknown as { items: OrderItem[] })?.items ?? []).map((i) => [i.id, i]));
-        if (!old) ops.push({ c, id, v: meta });
+        const { items: _drop, ...oldMeta } = (old ?? {}) as unknown as { items?: OrderItem[] } & Rec;
+        void _drop;
+        if (!old || JSON.stringify(oldMeta) !== JSON.stringify(meta)) ops.push({ c, id, v: meta });
         for (const it of items) {
           const o = oldItems.get(it.id);
           if (!o || JSON.stringify(o) !== JSON.stringify(it)) ops.push({ c: "item", oid: id, id: it.id, v: it });

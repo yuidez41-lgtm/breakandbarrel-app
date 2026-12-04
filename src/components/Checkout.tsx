@@ -7,47 +7,11 @@ import { nowMs } from "@/lib/clock";
 import { useDB, actions, computeCharges, openShift } from "@/lib/store";
 import { peso } from "@/lib/billing";
 import { useUser } from "@/lib/useUser";
-import type { Bill, PayMethod, Payment, Settings } from "@/lib/types";
+import type { Bill, PayMethod, Payment } from "@/lib/types";
 import { Btn, Chip, cx, Modal, inputCls } from "./ui";
+import { ReceiptPreview } from "./Receipt";
 
 type Target = { sessionId?: string; tabId?: string };
-
-/** Hidden on screen; this is what the browser prints when no thermal printer agent is used. */
-export function Receipt({ bill, settings }: { bill: Bill; settings: Settings }) {
-  return (
-    <div id="receipt">
-      <div style={{ textAlign: "center", fontWeight: 700, fontSize: 16 }}>{settings.businessName}</div>
-      <div style={{ textAlign: "center" }}>{settings.address}</div>
-      {settings.phone && <div style={{ textAlign: "center" }}>{settings.phone}</div>}
-      <div style={{ textAlign: "center", margin: "4px 0" }}>ACKNOWLEDGEMENT RECEIPT</div>
-      <div>Bill #{String(bill.no).padStart(5, "0")}</div>
-      <div>{new Date(bill.at).toLocaleString("en-PH")}</div>
-      <div>{bill.tableLabel}</div>
-      <div>Cashier: {bill.cashier}</div>
-      <hr />
-      {bill.lines.map((l, i) => (
-        <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>
-          <span>{l.qty > 1 ? `${l.qty}x ` : ""}{l.label}</span>
-          <span>{l.amount.toFixed(2)}</span>
-        </div>
-      ))}
-      <hr />
-      {bill.discount > 0 && (
-        <div style={{ display: "flex", justifyContent: "space-between" }}><span>{bill.discountLabel}</span><span>-{bill.discount.toFixed(2)}</span></div>
-      )}
-      <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700, fontSize: 15 }}><span>TOTAL</span><span>{bill.total.toFixed(2)}</span></div>
-      {bill.payments.map((p, i) => (
-        <div key={i} style={{ display: "flex", justifyContent: "space-between" }}>
-          <span>{p.method.toUpperCase()}{p.ref ? ` (${p.ref})` : ""}</span><span>{p.amount.toFixed(2)}</span>
-        </div>
-      ))}
-      {bill.change > 0 && <div style={{ display: "flex", justifyContent: "space-between" }}><span>CHANGE</span><span>{bill.change.toFixed(2)}</span></div>}
-      <hr />
-      <div style={{ textAlign: "center" }}>{settings.receiptFooter}</div>
-      <div style={{ textAlign: "center", fontSize: 10, marginTop: 4 }}>This is not an official receipt.</div>
-    </div>
-  );
-}
 
 const METHODS: { id: PayMethod; label: string; Icon: typeof Banknote }[] = [
   { id: "cash", label: "Cash", Icon: Banknote },
@@ -69,12 +33,19 @@ export default function Checkout({ target, onClose, onDone }: { target: Target; 
   const [split, setSplit] = useState(2);
   const [showSplit, setShowSplit] = useState(false);
   const [done, setDone] = useState<Bill | null>(null);
+  const [message, setMessage] = useState("");
   const shift = openShift(d);
 
   const discAmt = r2((c.subtotal * disc.pct) / 100);
   const total = r2(c.subtotal - discAmt);
-  const paid = r2(payments.reduce((a, p) => a + p.amount, 0));
-  const remaining = Math.max(0, r2(total - paid));
+  const added = r2(payments.reduce((a, p) => a + p.amount, 0));
+  const remaining = Math.max(0, r2(total - added));
+  // an amount typed in but not "added" still counts, so the cash received is never lost
+  const typed = r2(parseFloat(amt) || 0);
+  const pending: Payment[] = remaining > 0 && typed > 0 && !(method === "gcash" && !ref.trim()) ? [{ method, amount: typed, ref: ref.trim() || undefined }] : [];
+  const all = [...payments, ...pending];
+  const paid = r2(all.reduce((a, p) => a + p.amount, 0));
+  const left = Math.max(0, r2(total - paid));
   const change = Math.max(0, r2(paid - total));
   const share = Math.min(remaining || total, Math.ceil((total / split) * 100) / 100);
   const needRef = method === "gcash" && !ref.trim();
@@ -99,7 +70,7 @@ export default function Checkout({ target, onClose, onDone }: { target: Target; 
     else if (b.payments.some((p) => p.method === "cash") && cfg.drawerOnCash) await openDrawerViaAgent();
   };
   const finish = () => {
-    const b = actions.checkout(user?.name ?? "?", target, { label: disc.label, pct: disc.pct }, payments);
+    const b = actions.checkout(user?.name ?? "?", target, { label: disc.label, pct: disc.pct }, all, message);
     if (b) { setDone(b); void afterPay(b); }
   };
   const close = () => { onClose(); if (done) onDone?.(); };
@@ -126,12 +97,12 @@ export default function Checkout({ target, onClose, onDone }: { target: Target; 
             <Btn v="ghost" onClick={close}>Done</Btn>
           </div>
         </div>
-        <Receipt bill={done} settings={d.settings} />
+        <ReceiptPreview bill={done} settings={d.settings} className="mt-4" />
       </Modal>
     );
   }
 
-  const reason = FEATURES.shift && !shift ? "Open a shift first" : c.lines.length === 0 ? "Nothing to bill" : paid + 0.001 < total ? `${peso(remaining)} still to pay` : "";
+  const reason = FEATURES.shift && !shift ? "Open a shift first" : c.lines.length === 0 ? "Nothing to bill" : paid + 0.001 < total ? `${peso(left)} still to pay` : "";
 
   return (
     <Modal title={`Checkout, ${c.label}`} onClose={close} wide>
@@ -209,7 +180,7 @@ export default function Checkout({ target, onClose, onDone }: { target: Target; 
             <div className="grid grid-cols-3 gap-2 text-center">
               <div><div className="text-[11px] font-bold uppercase tracking-[.12em] text-mute">Due</div><div className="num font-display text-xl font-black">{peso(total)}</div></div>
               <div><div className="text-[11px] font-bold uppercase tracking-[.12em] text-mute">Paid</div><div className="num font-display text-xl font-black text-ok">{peso(paid)}</div></div>
-              <div><div className="text-[11px] font-bold uppercase tracking-[.12em] text-mute">{change > 0 ? "Change" : "Left"}</div><div className={cx("num font-display text-xl font-black", change > 0 ? "text-ok" : remaining > 0 ? "text-amber" : "")}>{peso(change > 0 ? change : remaining)}</div></div>
+              <div><div className="text-[11px] font-bold uppercase tracking-[.12em] text-mute">{change > 0 ? "Change" : "Left"}</div><div className={cx("num font-display text-xl font-black", change > 0 ? "text-ok" : left > 0 ? "text-amber" : "")}>{peso(change > 0 ? change : left)}</div></div>
             </div>
           </div>
 
@@ -258,6 +229,11 @@ export default function Checkout({ target, onClose, onDone }: { target: Target; 
               })}
             </ul>
           )}
+
+          <div>
+            <label className="mb-1 block text-[11px] font-bold uppercase tracking-[.14em] text-mute">Message on the receipt (optional)</label>
+            <input className={inputCls} value={message} maxLength={160} onChange={(e) => setMessage(e.target.value)} placeholder="Reason or note for the guest" />
+          </div>
 
           <div>
             <Btn v="primary" size="lg" className="w-full" disabled={!!reason} onClick={finish}>

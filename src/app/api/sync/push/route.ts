@@ -1,4 +1,5 @@
 import { authorized, pushOps } from "@/server/state";
+import { cloudMode, cloudPush } from "@/server/cloud";
 import type { Op } from "@/lib/sync";
 
 export const dynamic = "force-dynamic";
@@ -7,6 +8,7 @@ export async function POST(req: Request) {
   if (!authorized(req)) return new Response("unauthorized", { status: 401 });
   const body = (await req.json()) as { cid: string; ops: Op[] };
   if (!Array.isArray(body.ops)) return new Response("bad request", { status: 400 });
-  pushOps(String(body.cid), body.ops);
+  if (cloudMode()) await cloudPush(String(body.cid), body.ops);
+  else pushOps(String(body.cid), body.ops);
   return Response.json({ ok: true, time: Date.now() });
 }

@@ -2,11 +2,20 @@
 
 Offline-first installable web app (Next.js 15 + TypeScript + Tailwind) for Break & Barrel Billiards and Resto Bar.
 
-## Current launch scope: billiard tables only
-Orders (food, drinks, kitchen queue, menu), Bookings and Shift are switched off in `src/lib/features.ts` and show an "under construction" screen. Set a flag to `true` to bring one back. While Shift is off, payments need no open shift. Navigation is a top bar: Tables, History, Sales, Settings, Coming soon.
+## What is switched on
+Tables, Orders and Bookings are on; Shift is off (flags in `src/lib/features.ts`). Navigation is a sidebar on tablets and computers, a bottom bar on phones.
 
-## Demo link on Vercel
-A Vercel deployment runs in "this device only" mode: each browser keeps its own data and nothing syncs between devices (the sync server needs one long-running process). Use the PC or a droplet for the real shop.
+## Table tablets (`/kiosk`)
+Open `/kiosk` on the tablet and pick its table once (or open `/kiosk?table=3`). Guests choose Dine in or Take out and order; the order goes straight to the bar and kitchen queue and the staff screen beeps. If the table clock has not started, the order waits as a tablet tab and moves onto the session when it starts. To leave the menu: press and hold the logo, then enter a manager PIN. Use the tablet's screen pinning so guests cannot leave the page. Note: a tablet holds a copy of the shop data, like any other synced device.
+
+## Sync on Vercel
+Vercel needs a store to share data between devices:
+1. Vercel project > Storage > add **Upstash Redis** (free plan) and connect it to the project.
+2. Settings > Environment Variables: add `BB_SYNC_KEY` (a long password). Without it, sync stays closed.
+3. Redeploy.
+4. Enter the key in Settings > Business > Device sync. **Do the device whose data you want to keep first**: it fills the store, and every later device takes that copy.
+
+Devices check for changes every few seconds (slower when idle, paused when the screen is hidden) and need internet. Many devices running all day can pass the free limits; check usage in Upstash and Vercel. Without the store, a Vercel deployment stays "this device only" and the badge says "Not syncing". For the real shop, a shop PC running the server is free and works without internet.
 
 ## Run
     npm install
@@ -19,7 +28,8 @@ Demo PINs: owner 1234 · manager 2222 · cashier 1111 · waiter 3333 (change in 
 - Floor with 10 live table timers (open time / prepaid blocks, pause, extend, transfer, end, void), ending-soon + overtime states, sound alerts at 10/5 min
 - Billing engine from timestamps (never a ticking counter): minimum, rounding, grace, rate snapshot per session
 - POS: menu by category, stock, send to bar/kitchen, walk-in tabs, void with reason (manager PIN)
-- Checkout: combined bill, SC/PWD/custom discount, split calculator, cash/GCash(ref)/card, change, printable receipt
+- Checkout: combined bill, SC/PWD/custom discount, split calculator, cash/GCash(ref)/card; receipt with logo, cash received, change, dine in / take out, pause and removal reasons and an optional message
+- Prepaid tables can be paid up front and keep playing
 - Shifts: open/close, cash in/out, X report, Z report with variance
 - Reports: sales, payment mix, 7-day chart, hourly usage heatmap, per-table revenue, top items, bill history/void
 - Reservations + waitlist, bar/kitchen display, TV wall (/tv), roles + PIN login, audit log, editable rates/menu/staff
@@ -47,5 +57,5 @@ Overview page (live KPIs, live tables, sales chart with hover, payment mix, top 
 
 ## Not yet (next phases, per plan)
 - MongoDB instead of the JSON file (swap `src/server/state.ts`)
-- Table merge, happy-hour auto rate switching mid-session, prepaid payment up front
+- Table merge, happy-hour auto rate switching mid-session
 - LORE tenant integration, online presence (GBP/website)

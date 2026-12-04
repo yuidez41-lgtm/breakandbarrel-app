@@ -125,7 +125,7 @@ function SyncPanel() {
   const [k, setK] = useState(getSyncKey());
   const tone = s.state === "online" ? "ok" : s.state === "offline" ? "danger" : s.state === "off" ? "mute" : "amber";
   return (
-    <Card title="Device sync" hint="Keeps the cashier PC, phones and TV in step." action={<Chip tone={tone}><Wifi size={13} />{s.state === "online" ? "Connected" : s.state === "offline" ? "Offline" : s.state === "off" ? "This device only" : "Connecting"}</Chip>}>
+    <Card title="Device sync" hint="Keeps the cashier PC, phones and TV in step." action={<Chip tone={tone}><Wifi size={13} />{s.state === "online" ? "Connected" : s.state === "offline" ? "Offline" : s.state === "off" ? "This device only" : s.state === "locked" ? "Wrong or missing key" : "Connecting"}</Chip>}>
       <p className="mb-3 text-sm text-mute">{s.pending ? `${s.pending} changes are waiting to send. ` : "Everything is saved. "}{s.lastSync ? `Last sync ${new Date(s.lastSync).toLocaleTimeString("en-PH")}.` : ""}</p>
       <Field label="Sync key (same as BB_SYNC_KEY on the server, blank if none)">
         <div className="flex gap-2"><div className="relative flex-1"><KeyRound size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mute" /><input className={cx(inputCls, "pl-9")} type="password" value={k} onChange={(e) => setK(e.target.value)} /></div><Btn onClick={() => setSyncKey(k)}>Save</Btn></div>

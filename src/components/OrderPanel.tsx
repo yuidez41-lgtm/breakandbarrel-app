@@ -1,11 +1,12 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChefHat, Minus, NotebookPen, Plus, Search, Send, Trash2, Wine, X, ClipboardList } from "lucide-react";
+import { ChefHat, ShoppingBag, Utensils, Minus, NotebookPen, Plus, Search, Send, Trash2, Wine, X, ClipboardList } from "lucide-react";
 import { useDB, actions, ordersFor, isManager } from "@/lib/store";
 import { peso } from "@/lib/billing";
 import { useUser } from "@/lib/useUser";
-import type { OrderItem } from "@/lib/types";
+import type { OrderItem, Service } from "@/lib/types";
 import { Btn, Chip, cx, ManagerGate, Modal, inputCls } from "./ui";
+import { catIcon } from "./menuIcons";
 
 type Target = { sessionId?: string; tabId?: string };
 
@@ -23,6 +24,7 @@ export default function OrderPanel({ target, compact }: { target: Target; compac
   const [cat, setCat] = useState<string>("");
   const [q, setQ] = useState("");
   const [flash, setFlash] = useState<string | null>(null);
+  const [service, setService] = useState<Service>("dine-in");
   const [noteFor, setNoteFor] = useState<string | null>(null);
   const [voidId, setVoidId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
@@ -36,14 +38,14 @@ export default function OrderPanel({ target, compact }: { target: Target; compac
   const voided = items.filter((i) => i.voided);
   const fresh = live.filter((i) => i.status === "new");
   const sent = live.filter((i) => i.status !== "new");
-  const total = live.reduce((a, i) => a + i.price * i.qty, 0);
+  const total = live.filter((i) => !i.billId).reduce((a, i) => a + i.price * i.qty, 0);
   const sendable = fresh.filter((i) => i.station !== "none");
   const shown = d.menu.filter((m) => m.active && (q ? m.name.toLowerCase().includes(q.toLowerCase()) : m.category === activeCat));
   const inCart = (menuId: string) => live.filter((i) => i.menuItemId === menuId).reduce((a, i) => a + i.qty, 0);
   const catCount = (c: string) => live.filter((i) => d.menu.find((m) => m.id === i.menuItemId)?.category === c).reduce((a, i) => a + i.qty, 0);
 
   const add = (m: (typeof d.menu)[number]) => {
-    actions.addItem(target, m);
+    actions.addItem(target, m, 1, "", service);
     setFlash(m.id);
     clearTimeout(flashT.current);
     flashT.current = setTimeout(() => setFlash(null), 350);
@@ -57,6 +59,10 @@ export default function OrderPanel({ target, compact }: { target: Target; compac
           <div className="mt-0.5 flex items-center gap-2 text-xs text-mute">
             <span className="num">{peso(i.price).replace(".00", "")} each</span>
             {i.station !== "none" && <Chip tone={STATUS[i.status][1]}>{STATUS[i.status][0]}</Chip>}
+            {i.billId && <Chip tone="ok">Paid</Chip>}
+            {editable
+              ? <button className={cx("rounded-full px-2 py-0.5 font-semibold transition", i.service === "takeout" ? "bg-violet/20 text-violet" : "bg-surface2 hover:text-ink")} onClick={() => actions.setItemService(i.id, i.service === "takeout" ? "dine-in" : "takeout")}>{i.service === "takeout" ? "Take out" : "Dine in"}</button>
+              : i.service === "takeout" && <Chip tone="violet">Take out</Chip>}
           </div>
           {i.note && <div className="mt-1 text-xs text-ember">Note: {i.note}</div>}
         </div>
@@ -74,7 +80,7 @@ export default function OrderPanel({ target, compact }: { target: Target; compac
         ) : (
           <>
             <span className="num rounded-lg bg-surface2 px-2.5 py-1 text-sm font-bold">x {i.qty}</span>
-            <button className="ml-auto text-xs font-semibold text-mute transition hover:text-danger" onClick={() => (isManager(user) ? setVoidId(i.id) : setGate(i.id))}>Void</button>
+            {!i.billId && <button className="ml-auto text-xs font-semibold text-mute transition hover:text-danger" onClick={() => (isManager(user) ? setVoidId(i.id) : setGate(i.id))}>Void</button>}
           </>
         )}
       </div>
@@ -90,12 +96,17 @@ export default function OrderPanel({ target, compact }: { target: Target; compac
         <h3 className="flex items-center gap-2 font-display font-extrabold"><ClipboardList size={17} className="text-amber" />Current order</h3>
         <span className="num text-sm text-mute">{live.reduce((a, i) => a + i.qty, 0)} items</span>
       </div>
+      <div className="grid grid-cols-2 gap-2 border-b border-line p-3">
+        {([["dine-in", "Dine in", Utensils], ["takeout", "Take out", ShoppingBag]] as const).map(([id, label, Ic]) => (
+          <button key={id} aria-pressed={service === id} onClick={() => setService(id)} className={cx("flex min-h-11 items-center justify-center gap-2 rounded-xl border text-sm font-bold transition", service === id ? "border-amber bg-amber/10 text-amber" : "border-line text-mute hover:text-ink")}><Ic size={16} />{label}</button>
+        ))}
+      </div>
       <div className="flex-1 space-y-4 overflow-y-auto p-3">
         {live.length === 0 && <div className="py-8 text-center"><p className="text-sm font-semibold">Nothing ordered yet</p><p className="mt-1 text-xs text-mute">Tap an item on the menu to add it.</p></div>}
         {fresh.length > 0 && (
           <div>
             <div className="mb-1.5 flex items-center justify-between px-1 text-[11px] font-bold uppercase tracking-[.14em] text-mute"><span>New, not sent</span><span>{fresh.reduce((a, i) => a + i.qty, 0)}</span></div>
-            <ul className="space-y-2">{fresh.map((i) => row(i, true))}</ul>
+            <ul className="space-y-2">{fresh.map((i) => row(i, !i.billId))}</ul>
           </div>
         )}
         {sent.length > 0 && (
@@ -130,7 +141,7 @@ export default function OrderPanel({ target, compact }: { target: Target; compac
               const n = catCount(c);
               return (
                 <button key={c} onClick={() => setCat(c)} className={cx("flex min-h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-bold transition", activeCat === c ? "bg-amber text-night" : "bg-surface text-ink/80 hover:text-ink")}>
-                  {c}{n > 0 && <span className={cx("num grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px]", activeCat === c ? "bg-night/25" : "bg-amber text-night")}>{n}</span>}
+                  {(() => { const Ic = catIcon(c); return <Ic size={16} />; })()}{c}{n > 0 && <span className={cx("num grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px]", activeCat === c ? "bg-night/25" : "bg-amber text-night")}>{n}</span>}
                 </button>
               );
             })}
@@ -152,7 +163,10 @@ export default function OrderPanel({ target, compact }: { target: Target; compac
                 )}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <span className="font-semibold leading-snug">{m.name}</span>
+                  <span className="flex min-w-0 items-start gap-2.5">
+                    {(() => { const Ic = catIcon(m.category); return <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber/12 text-amber"><Ic size={19} strokeWidth={1.7} /></span>; })()}
+                    <span className="font-semibold leading-snug">{m.name}</span>
+                  </span>
                   {n > 0 && <span className="num grid h-6 min-w-6 shrink-0 place-items-center rounded-full bg-amber px-1.5 text-xs font-black text-night">{n}</span>}
                 </div>
                 <div className="mt-3 flex items-end justify-between">

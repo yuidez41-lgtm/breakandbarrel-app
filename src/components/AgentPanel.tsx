@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Lightbulb, Plug, Printer, Vault, CircleCheck, CircleAlert } from "lucide-react";
 import { agentCall, refreshAgent, setAgentLocal, setTableLight, useAgent } from "@/lib/agent";
 import { useDB } from "@/lib/store";
-import { receiptBytes, toBase64 } from "@/lib/escpos";
+import { logoRaster, receiptBytes, toBase64 } from "@/lib/escpos";
 import type { Bill } from "@/lib/types";
 import { Btn, cx, Field, inputCls } from "./ui";
 
@@ -98,7 +98,7 @@ export default function AgentPanel() {
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               <Btn v="primary" disabled={busy || !printer} onClick={() => void save({ printer })}>Save printer</Btn>
-              <Btn disabled={!state.printer} onClick={async () => { const r = await agentCall("/print", { method: "POST", body: JSON.stringify({ data: toBase64(receiptBytes(testBill, d.settings, local.cols, false)) }) }); say(r.ok, r.ok ? "Test receipt sent." : r.error ?? "Print failed"); }}>Print test receipt</Btn>
+              <Btn disabled={!state.printer} onClick={async () => { const r = await agentCall("/print", { method: "POST", body: JSON.stringify({ data: toBase64(receiptBytes(testBill, d.settings, local.cols, false, await logoRaster(local.cols))) }) }); say(r.ok, r.ok ? "Test receipt sent." : r.error ?? "Print failed"); }}>Print test receipt</Btn>
               <Btn disabled={!state.printer} onClick={async () => { const r = await agentCall("/drawer", { method: "POST", body: "{}" }); say(r.ok, r.ok ? "Drawer pulse sent." : r.error ?? "Failed"); }}><Vault size={16} className="mr-1.5 inline" />Open drawer</Btn>
             </div>
           </div>

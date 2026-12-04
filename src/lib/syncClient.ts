@@ -7,9 +7,11 @@ import type { DB } from "./types";
 
 const OUTBOX = "bb-outbox-v2";
 const KEY = "bb-sync-key";
+const LINKED = "bb-linked"; // this device has received the shared data at least once
+const POLL = !!process.env.NEXT_PUBLIC_SYNC_POLL; // cloud store: ask for changes instead of a live stream
 const cid = Math.random().toString(36).slice(2, 10);
 
-export interface SyncStatus { state: "off" | "connecting" | "online" | "offline"; pending: number; lastSync: number }
+export interface SyncStatus { state: "off" | "connecting" | "online" | "offline" | "locked"; pending: number; lastSync: number } // locked = missing or wrong sync key
 let status: SyncStatus = { state: "connecting", pending: 0, lastSync: 0 };
 const subs = new Set<() => void>();
 const setStatus = (p: Partial<SyncStatus>) => { status = { ...status, ...p }; subs.forEach((f) => f()); };
@@ -26,6 +28,8 @@ let outbox: Op[] = [];
 const persist = () => { try { localStorage.setItem(OUTBOX, JSON.stringify(outbox)); } catch {} setStatus({ pending: outbox.length }); };
 const headers = () => ({ "content-type": "application/json", "x-bb-key": getSyncKey() });
 
+const fail = (e: unknown) => setStatus({ state: (e as Error).message === "401" ? "locked" : "offline" });
+
 let flushing = false;
 let retry: ReturnType<typeof setTimeout> | undefined;
 async function flush(): Promise<boolean> {
@@ -41,9 +45,9 @@ async function flush(): Promise<boolean> {
     setStatus({ state: "online", lastSync: Date.now() });
     flushing = false;
     return outbox.length ? flush() : true;
-  } catch {
+  } catch (e) {
     flushing = false;
-    setStatus({ state: "offline" });
+    fail(e);
     clearTimeout(retry);
     retry = setTimeout(() => void flush(), 5000);
     return false;
@@ -51,12 +55,15 @@ async function flush(): Promise<boolean> {
 }
 
 async function handshake() {
-  if (!(await flush())) return;
+  // a device joining the cloud for the first time takes the shared data as it is
+  if (POLL && !localStorage.getItem(LINKED)) { outbox = []; persist(); }
+  else if (!(await flush())) return;
   try {
     const t0 = Date.now();
     const r = await fetch("/api/sync/snapshot", { headers: headers(), cache: "no-store" });
     if (!r.ok) throw new Error(String(r.status));
-    const { db, time } = (await r.json()) as { db: DB | null; time: number };
+    const { db, time, seq: at } = (await r.json()) as { db: DB | null; time: number; seq: number };
+    seq = at;
     setClockOffset(time - (t0 + Date.now()) / 2);
     if (!db) {
       outbox.push({ c: "reset", v: getDB() }); // server is empty: this device seeds it
@@ -66,18 +73,53 @@ async function handshake() {
       // server copy + anything still unsent from this device
       replaceDB(outbox.length ? applyOps(structuredClone(db), outbox) : db);
     }
+    localStorage.setItem(LINKED, "1");
     setStatus({ state: "online", lastSync: Date.now() });
-  } catch {
-    setStatus({ state: "offline" });
+    synced = true;
+  } catch (e) {
+    fail(e);
   }
 }
 
 let es: EventSource | null = null;
 let started = false;
 
+/* ---------- cloud: poll for changes ---------- */
+let seq = 0;
+let synced = false;
+let timer: ReturnType<typeof setTimeout> | undefined;
+let busyUntil = 0;
+let round = 0;
+const touch = () => { busyUntil = Date.now() + 120_000; };
+
+async function poll() {
+  clearTimeout(timer);
+  const mine = ++round;
+  if (!document.hidden) {
+    if (!synced) await handshake();
+    else if (await flush()) {
+      try {
+        const r = await fetch(`/api/sync/changes?since=${seq}`, { headers: headers(), cache: "no-store" });
+        if (!r.ok) throw new Error(String(r.status));
+        const m = (await r.json()) as { seq: number; ops: Op[]; resync?: boolean };
+        if (m.resync) synced = false;
+        else {
+          seq = m.seq;
+          // every change in server order (our own too), then whatever is still unsent on top
+          if (m.ops.length) { applyRemote([...m.ops, ...outbox]); touch(); }
+          setStatus({ state: "online", lastSync: Date.now() });
+        }
+      } catch (e) { fail(e); }
+    }
+  }
+  // quick while the shop is busy, slower when nothing happens, to stay inside free hosting limits
+  if (mine === round) timer = setTimeout(() => void poll(), !synced ? 5000 : Date.now() < busyUntil ? 3000 : 8000);
+}
+
 function connect() {
   es?.close();
   setStatus({ state: "connecting" });
+  if (POLL) { synced = false; void poll(); return; }
   es = new EventSource(`/api/sync/stream?cid=${cid}&k=${encodeURIComponent(getSyncKey())}`);
   es.onopen = () => void handshake();
   es.onmessage = (e) => {
@@ -99,7 +141,12 @@ export function startSync() {
   if (process.env.NEXT_PUBLIC_LOCAL_ONLY) { setStatus({ state: "off", pending: 0 }); return; } // data stays in this browser
   try { outbox = JSON.parse(localStorage.getItem(OUTBOX) ?? "[]"); } catch { outbox = []; }
   setStatus({ pending: outbox.length });
-  setOpsHandler((ops) => { outbox.push(...ops); persist(); void flush(); });
-  window.addEventListener("online", () => { void handshake(); });
+  setOpsHandler((ops) => { outbox.push(...ops); persist(); touch(); void flush(); });
+  window.addEventListener("online", () => { if (POLL) connect(); else void handshake(); });
+  if (POLL) {
+    touch();
+    window.addEventListener("pointerdown", touch);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) { touch(); void poll(); } });
+  }
   connect();
 }

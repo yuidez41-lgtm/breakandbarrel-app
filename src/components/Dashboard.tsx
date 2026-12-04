@@ -2,8 +2,8 @@
 import { FEATURES } from "@/lib/features";
 import { useMemo, useState } from "react";
 import { AlertTriangle, Banknote, CreditCard, Smartphone, TrendingDown, TrendingUp, Clock, Wallet, Boxes, Timer } from "lucide-react";
-import { useDB, openShift, shiftReport, activeSessionFor, ordersFor } from "@/lib/store";
-import { fmtDur, fmtTime, itemsTotal, peso, playedMs, timeCharge } from "@/lib/billing";
+import { useDB, openShift, shiftReport, activeSessionFor, computeCharges } from "@/lib/store";
+import { fmtDur, fmtTime, peso, playedMs } from "@/lib/billing";
 import { cx, useNow } from "./ui";
 import { tableView } from "./Floor";
 import TableSheet from "./TableSheet";
@@ -38,8 +38,8 @@ export default function Dashboard() {
   const inUse = views.filter((v) => v.s && v.s.status === "active").length;
   const liveRunning = d.sessions
     .filter((s) => s.status !== "billed")
-    .reduce((a, s) => a + timeCharge(s, now).amount + itemsTotal(ordersFor(d, { sessionId: s.id })), 0);
-  const tabsValue = d.tabs.filter((t) => t.status === "open").reduce((a, t) => a + itemsTotal(ordersFor(d, { tabId: t.id })), 0);
+    .reduce((a, s) => a + computeCharges(d, { sessionId: s.id }, now).subtotal, 0);
+  const tabsValue = d.tabs.filter((t) => t.status === "open").reduce((a, t) => a + computeCharges(d, { tabId: t.id }, now).subtotal, 0);
   const shift = openShift(d);
   const sr = shift ? shiftReport(d, shift.id) : null;
 

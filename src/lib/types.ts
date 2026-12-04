@@ -49,6 +49,8 @@ export interface Session {
   alerted5?: boolean;
 }
 
+export type Service = "dine-in" | "takeout";
+
 export interface OrderItem {
   id: string;
   menuItemId: string;
@@ -60,6 +62,9 @@ export interface OrderItem {
   status: "new" | "preparing" | "ready" | "served";
   voided?: { reason: string; by: string };
   at: number;
+  service?: Service; // unset = dine in
+  billId?: string; // already paid on this bill
+  kiosk?: boolean; // ordered by the guest on the table tablet
 }
 
 export interface Tab {
@@ -67,6 +72,7 @@ export interface Tab {
   name: string;
   status: "open" | "billed";
   createdAt: number;
+  tableId?: string; // opened from a table tablet before the clock started
 }
 
 export interface Order {
@@ -98,6 +104,8 @@ export interface BillLine {
   label: string;
   qty: number;
   amount: number;
+  note?: string;
+  takeout?: boolean;
 }
 
 export interface Bill {
@@ -118,6 +126,9 @@ export interface Bill {
   cashier: string;
   shiftId?: string;
   minutes?: number;
+  tendered?: number; // cash handed over by the guest
+  service?: string; // "DINE IN", "TAKE OUT" or both
+  notes?: string[]; // reasons and messages printed on the receipt
 }
 
 export interface CashMove {
@@ -147,6 +158,7 @@ export interface Reservation {
   name: string;
   phone: string;
   time: string;
+  date?: string; // yyyy-mm-dd; unset = the day it was made
   partySize: number;
   status: "booked" | "seated" | "cancelled" | "waitlist";
   createdAt?: number;

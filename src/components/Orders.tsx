@@ -1,11 +1,11 @@
 "use client";
 import { useMemo, useState } from "react";
-import { ChefHat, ClipboardList, Plus, Receipt, Send, Check, UtensilsCrossed, Users, Flame, CircleCheck, ArrowRight, Wine } from "lucide-react";
+import { ChefHat, ClipboardList, Plus, Receipt, Send, Check, UtensilsCrossed, Users, Flame, CircleCheck, ArrowRight, Wine, ShoppingBag, TabletSmartphone, Wallet } from "lucide-react";
 import { actions, ordersFor, useDB } from "@/lib/store";
 import { fmtMins, fmtTime, peso, playedMs } from "@/lib/billing";
 import { useUser } from "@/lib/useUser";
 import type { DB, OrderItem } from "@/lib/types";
-import { Btn, cx, inputCls, Modal, useNow } from "./ui";
+import { Btn, cx, inputCls, Modal, Stat, useNow } from "./ui";
 import OrderPanel from "./OrderPanel";
 import Checkout from "./Checkout";
 import TableSheet from "./TableSheet";
@@ -30,12 +30,12 @@ function sources(d: DB, now: number): Source[] {
     out.push({
       key: s.id, kind: "table", title: t?.name ?? "Table", tableId: s.tableId, sessionId: s.id,
       sub: `${s.customer ? s.customer + " · " : ""}playing ${fmtMins(Math.floor(playedMs(s, now) / 60000))}`,
-      items, total: items.reduce((a, i) => a + i.price * i.qty, 0),
+      items, total: items.filter((i) => !i.billId).reduce((a, i) => a + i.price * i.qty, 0),
     });
   }
   for (const tab of d.tabs.filter((x) => x.status === "open")) {
     const items = ordersFor(d, { tabId: tab.id }).flatMap((o) => o.items).filter((i) => !i.voided);
-    out.push({ key: tab.id, kind: "walkin", title: tab.name, tabId: tab.id, sub: `Walk-in, opened ${fmtTime(tab.createdAt)}`, items, total: items.reduce((a, i) => a + i.price * i.qty, 0) });
+    out.push({ key: tab.id, kind: "walkin", title: tab.name, tabId: tab.id, sub: tab.tableId ? `Tablet order, clock not started` : `Walk-in, opened ${fmtTime(tab.createdAt)}`, items, total: items.reduce((a, i) => a + i.price * i.qty, 0) });
   }
   return out;
 }
@@ -82,7 +82,14 @@ export default function Orders() {
         <Btn v="primary" onClick={() => setNewOpen(true)}><Plus size={16} className="mr-1.5 inline -mt-0.5" />New walk-in order</Btn>
       </div>
 
-      <div className="mb-5 inline-flex rounded-2xl bg-surface p-1">
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Guests ordering" value={String(srcs.filter((x) => x.items.length).length)} Icon={Users} />
+        <Stat label="Being prepared" value={String(srcs.flatMap((x) => x.items).filter((i) => i.station !== "none" && i.status === "preparing").reduce((a, i) => a + i.qty, 0))} Icon={Flame} />
+        <Stat label="Ready to serve" value={String(srcs.flatMap((x) => x.items).filter((i) => i.station !== "none" && i.status === "ready").reduce((a, i) => a + i.qty, 0))} Icon={CircleCheck} />
+        <Stat label="Not yet paid" value={peso(srcs.reduce((a, x) => a + x.total, 0))} Icon={Wallet} accent />
+      </div>
+
+      <div className="mb-5 inline-flex max-w-full overflow-x-auto rounded-2xl bg-surface p-1">
         {([["guests", "Guest orders", Users, srcs.length], ["queue", "Bar and kitchen queue", ChefHat, queueCount]] as const).map(([id, label, Ic, n]) => (
           <button key={id} onClick={() => setView(id)} className={cx("flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold transition", view === id ? "bg-amber text-night" : "text-mute hover:text-ink")}>
             <Ic size={17} />{label}
@@ -106,7 +113,7 @@ export default function Orders() {
               const ready = s.items.filter((i) => i.status === "ready");
               const target = { sessionId: s.sessionId, tabId: s.tabId };
               return (
-                <section key={s.key} className="flex flex-col rounded-3xl border border-line bg-surface p-4">
+                <section key={s.key} className={cx("flex flex-col rounded-3xl border bg-[linear-gradient(160deg,rgba(245,165,36,.08),transparent_40%)] bg-surface p-4 shadow-lg transition", ready.length ? "border-ok/60" : unsent.length ? "border-amber/60" : "border-line")}>
                   <header className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
                       <span className={cx("grid h-11 w-11 shrink-0 place-items-center rounded-2xl", s.kind === "table" ? "bg-amber/15 text-amber" : "bg-violet/15 text-violet")}>
@@ -119,7 +126,7 @@ export default function Orders() {
                     </div>
                     <div className="text-right">
                       <div className="num font-display text-xl font-black text-amber">{peso(s.total)}</div>
-                      <div className="text-[11px] text-mute">orders only</div>
+                      <div className="text-[11px] text-mute">orders to pay</div>
                     </div>
                   </header>
 
@@ -127,7 +134,11 @@ export default function Orders() {
                     {s.items.length === 0 && <li className="rounded-xl bg-night px-3 py-4 text-center text-sm text-mute">No food or drinks yet.</li>}
                     {s.items.map((i) => (
                       <li key={i.id} className="flex items-center justify-between gap-2 rounded-xl bg-night px-3 py-2">
-                        <span className="min-w-0 truncate text-sm"><b className="num">{i.qty}</b> <span className="text-mute">x</span> {i.name}</span>
+                        <span className="min-w-0 truncate text-sm"><b className="num">{i.qty}</b> <span className="text-mute">x</span> {i.name}
+                          {i.service === "takeout" && <ShoppingBag size={13} aria-label="Take out" className="ml-1.5 inline -mt-0.5 text-violet" />}
+                          {i.kiosk && <TabletSmartphone size={13} aria-label="Ordered on the table tablet" className="ml-1.5 inline -mt-0.5 text-mute" />}
+                          {i.billId && <span className="ml-1.5 text-[11px] font-bold text-ok">PAID</span>}
+                        </span>
                         {i.station !== "none" && <span className={cx("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold", PILL[i.status][1])}>{PILL[i.status][0]}</span>}
                       </li>
                     ))}
@@ -220,14 +231,14 @@ function Queue({ d, now, station, setStation }: { d: DB; now: number; station: "
                 return (
                   <article key={t.key} className="overflow-hidden rounded-2xl border border-line bg-night">
                     <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
-                      <div className="flex items-center gap-2 font-display text-lg font-extrabold">{t.title}{t.walkin && <span className="rounded-full bg-violet/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-violet">Walk-in</span>}</div>
+                      <div className="flex items-center gap-2 font-display text-lg font-extrabold">{t.title}{t.walkin && !t.title.startsWith("Table") && <span className="rounded-full bg-violet/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-violet">Walk-in</span>}</div>
                       <span className={cx("num rounded-full px-2.5 py-1 text-xs font-bold", urgent)}>{mins < 1 ? "Just now" : `${mins} min`}</span>
                     </header>
                     <ul className="divide-y divide-line/60 px-4">
                       {t.items.map((i) => (
                         <li key={i.id} className="flex items-center gap-3 py-2.5">
                           <span className="num grid h-8 min-w-8 place-items-center rounded-lg bg-surface2 text-base font-black">{i.qty}</span>
-                          <div className="min-w-0 flex-1"><div className="truncate font-semibold">{i.name}</div>{i.note && <div className="truncate text-xs text-ember">{i.note}</div>}</div>
+                          <div className="min-w-0 flex-1"><div className="truncate font-semibold">{i.name}{i.service === "takeout" && <span className="ml-2 rounded-full bg-violet/20 px-2 py-0.5 text-[10px] font-bold uppercase text-violet">Take out</span>}</div>{i.note && <div className="truncate text-xs text-ember">{i.note}</div>}</div>
                           <span className="flex items-center gap-1 text-xs text-mute">{i.station === "bar" ? <Wine size={13} /> : <ChefHat size={13} />}{i.station === "bar" ? "Bar" : "Kitchen"}</span>
                         </li>
                       ))}

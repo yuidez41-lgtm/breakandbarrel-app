@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { CalendarClock, Clock, Phone, Users, UserPlus, X, Armchair } from "lucide-react";
-import { useDB, actions, activeSessionFor } from "@/lib/store";
+import { useDB, actions, activeSessionFor, dayKey } from "@/lib/store";
 import { peso } from "@/lib/billing";
 import type { Reservation } from "@/lib/types";
 import { Btn, Card, Chip, cx, Empty, Field, inputCls, Modal, PageHeader, Segmented, Stat, useNow } from "./ui";
@@ -13,6 +13,11 @@ const fmt12 = (hhmm: string) => {
   return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 };
 
+const DAY = 86_400_000;
+const TIMES = ["14:00", "16:00", "18:00", "19:00", "20:00", "21:00"];
+const dayName = (key: string, now: number) =>
+  key === dayKey(now) ? "Today" : key === dayKey(now + DAY) ? "Tomorrow" : new Date(key + "T00:00").toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" });
+
 export default function Reservations() {
   const d = useDB();
   const now = useNow(30000);
@@ -20,12 +25,17 @@ export default function Reservations() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [time, setTime] = useState("");
+  const [date, setDate] = useState(""); // blank = today
   const [party, setParty] = useState(4);
   const [tableId, setTableId] = useState("");
   const [seating, setSeating] = useState<Reservation | null>(null);
   const [sheet, setSheet] = useState<{ tableId: string; name: string } | null>(null);
 
-  const booked = d.reservations.filter((r) => r.status === "booked").sort((a, b) => a.time.localeCompare(b.time));
+  const today = dayKey(now);
+  const dateOf = (r: Reservation) => r.date ?? dayKey(r.createdAt ?? now);
+  const booked = d.reservations.filter((r) => r.status === "booked").sort((a, b) => (dateOf(a) + a.time).localeCompare(dateOf(b) + b.time));
+  const days = Array.from(new Set(booked.map(dateOf)));
+  const day = date || today;
   const waiting = d.reservations.filter((r) => r.status === "waitlist").sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
   const freeTables = d.tables.filter((t) => !activeSessionFor(d, t.id) && !t.closed);
   const nowHHMM = new Date(now).toTimeString().slice(0, 5);
@@ -60,8 +70,8 @@ export default function Reservations() {
         <Card title="Add to the list">
           <form className="space-y-3" onSubmit={(e) => {
             e.preventDefault();
-            actions.addReservation(name.trim(), phone.trim(), time, party, kind === "wait" ? undefined : tableId || undefined, kind === "wait");
-            setName(""); setPhone(""); setTime(""); setTableId("");
+            actions.addReservation(name.trim(), phone.trim(), time, party, kind === "wait" ? undefined : tableId || undefined, kind === "wait", kind === "wait" ? undefined : day);
+            setName(""); setPhone(""); setTime(""); setTableId(""); setDate("");
           }}>
             <Segmented value={kind} onChange={setKind} options={[{ id: "book", label: "Reservation" }, { id: "wait", label: "Waitlist" }]} />
             <Field label="Name"><input required className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Guest name" /></Field>
@@ -77,12 +87,23 @@ export default function Reservations() {
             </div>
             {kind === "book" && (
               <>
+                <Field label="Day">
+                  <div className="grid grid-cols-[1fr_1fr_1.4fr] gap-1.5">
+                    {([[today, "Today"], [dayKey(now + DAY), "Tomorrow"]] as const).map(([key, label]) => (
+                      <button key={label} type="button" onClick={() => setDate(key)} className={cx("min-h-12 rounded-xl border text-sm font-bold transition", day === key ? "border-amber bg-amber/10 text-amber" : "border-line text-mute hover:text-ink")}>{label}</button>
+                    ))}
+                    <input aria-label="Other day" className={cx(inputCls, "px-2 text-sm")} type="date" min={today} value={day} onChange={(e) => setDate(e.target.value)} />
+                  </div>
+                </Field>
                 <Field label="Time"><input required className={inputCls} type="time" value={time} onChange={(e) => setTime(e.target.value)} /></Field>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {TIMES.map((x) => <button key={x} type="button" onClick={() => setTime(x)} className={cx("num min-h-10 rounded-lg border text-sm font-bold transition", time === x ? "border-amber bg-amber text-night" : "border-line hover:border-mute")}>{fmt12(x)}</button>)}
+                </div>
                 <Field label="Table">
                   <div className="grid grid-cols-5 gap-1.5">
                     <button type="button" onClick={() => setTableId("")} className={cx("col-span-5 min-h-10 rounded-lg border text-sm font-semibold transition", !tableId ? "border-amber bg-amber/10 text-amber" : "border-line text-mute")}>Assign later</button>
                     {d.tables.map((t) => {
-                      const busy = !!activeSessionFor(d, t.id) || !!t.closed;
+                      const busy = (day === today && !!activeSessionFor(d, t.id)) || !!t.closed;
                       return (
                         <button key={t.id} type="button" disabled={busy} onClick={() => setTableId(t.id)} className={cx("num min-h-10 rounded-lg border text-sm font-bold transition disabled:opacity-30", tableId === t.id ? "border-amber bg-amber text-night" : "border-line hover:border-mute")}>{t.number}</button>
                       );
@@ -97,18 +118,22 @@ export default function Reservations() {
 
         <div className="space-y-4">
           <div className="grid grid-cols-3 gap-3">
-            <Stat label="Booked today" value={String(booked.length)} Icon={CalendarClock} />
+            <Stat label="Booked today" value={String(booked.filter((r) => dateOf(r) === today).length)} Icon={CalendarClock} />
             <Stat label="Waiting now" value={String(waiting.length)} Icon={Clock} />
             <Stat label="Free tables" value={`${freeTables.length}/${d.tables.length}`} Icon={Armchair} accent />
           </div>
 
           <Card title="Reservations">
             {booked.length === 0 ? <Empty Icon={CalendarClock} title="No reservations" hint="Add one on the left. Reserved tables show up on the Floor." /> : (
+              <div className="space-y-5">
+                {days.map((k) => (
+              <section key={k}>
+              <h3 className="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.16em] text-amber">{dayName(k, now)}<span className="h-px flex-1 bg-line" /></h3>
               <ul className="space-y-2">
-                {booked.map((r) => {
-                  const late = r.time < nowHHMM;
+                {booked.filter((r) => dateOf(r) === k).map((r) => {
+                  const late = k < today || (k === today && r.time < nowHHMM);
                   return (
-                    <li key={r.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-night p-3">
+                    <li key={r.id} className={cx("flex flex-wrap items-center gap-3 rounded-2xl border-l-4 bg-night p-3", late ? "border-ember" : "border-violet")}>
                       <div className="w-20 text-center"><div className={cx("num font-display text-lg font-black", late ? "text-ember" : "text-violet")}>{fmt12(r.time)}</div>{late && <div className="text-[10px] font-bold uppercase text-ember">Overdue</div>}</div>
                       <div className="min-w-0 flex-1 basis-44">{person(r)}</div>
                       <div className="ml-auto flex items-center gap-2">
@@ -120,6 +145,9 @@ export default function Reservations() {
                   );
                 })}
               </ul>
+              </section>
+                ))}
+              </div>
             )}
           </Card>
 

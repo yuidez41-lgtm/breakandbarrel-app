@@ -1,11 +1,11 @@
 "use client";
 import { useSyncExternalStore } from "react";
 import type {
-  DB, MenuItem, Order, OrderItem, Payment, PayMethod, Session, Bill, BillLine, Staff, RatePlan,
+  DB, MenuItem, Order, OrderItem, Payment, PayMethod, Session, Bill, BillLine, Staff, RatePlan, Service,
 } from "./types";
 import { seedDB } from "./seed";
 import { migrate } from "./migrate";
-import { itemsTotal, liveItems, playedMs, timeCharge } from "./billing";
+import { fmtTime, liveItems, peso, playedMs, timeCharge } from "./billing";
 import { applyOps, diffDB, type Op } from "./sync";
 import { nowMs } from "./clock";
 
@@ -143,6 +143,10 @@ export const actions = {
         plan: { ...plan }, customer, status: "active",
       };
       d.sessions.push(s);
+      for (const tab of d.tabs.filter((x) => x.tableId === tableId && x.status === "open")) {
+        for (const o of d.orders) if (o.tabId === tab.id) o.sessionId = s.id;
+        d.tabs = d.tabs.filter((x) => x.id !== tab.id);
+      }
       const t = d.tables.find((x) => x.id === tableId);
       if (t) t.reservedFor = undefined;
       log(d, by, "start", t?.name ?? tableId, `${mode}${mode === "prepaid" ? " " + prepaidMins + "m" : ""} @ ${plan.name}`);
@@ -203,6 +207,8 @@ export const actions = {
       if (p) p.to = now;
       s.endedAt = now;
       s.status = "ended";
+      // nothing left to collect (paid in advance): free the table straight away
+      if (s.prepaidPaid > 0 && computeCharges(d, { sessionId }, now).subtotal <= 0) s.status = "billed";
       log(d, by, "end", s.tableId);
     });
   },
@@ -250,28 +256,40 @@ export const actions = {
     });
     return id;
   },
-  addItem(target: { sessionId?: string; tabId?: string }, item: MenuItem, qty = 1, note = "") {
+  addItem(target: { sessionId?: string; tabId?: string }, item: MenuItem, qty = 1, note = "", service: Service = "dine-in") {
+    mutate((d) => putItem(d, target, item, qty, note, service));
+  },
+  /** An order sent by the guest from the tablet on their table: it goes straight to the bar and kitchen. */
+  kioskOrder(tableId: string, lines: { menuId: string; qty: number; note: string }[], service: Service) {
     mutate((d) => {
-      let o: Order | undefined = d.orders.find((x) =>
-        target.sessionId ? x.sessionId === target.sessionId : x.tabId === target.tabId
-      );
-      if (!o) {
-        o = { id: uid(), sessionId: target.sessionId, tabId: target.tabId, items: [] };
-        d.orders.push(o);
-      }
-      const existing = o.items.find(
-        (i) => i.menuItemId === item.id && !i.voided && i.status === "new" && (i.note ?? "") === note
-      );
-      if (existing) existing.qty += qty;
+      const t = d.tables.find((x) => x.id === tableId);
+      if (!t) return;
+      const s = activeSessionFor(d, tableId);
+      let target: { sessionId?: string; tabId?: string };
+      if (s) target = { sessionId: s.id };
       else {
-        const oi: OrderItem = {
-          id: uid(), menuItemId: item.id, name: item.name, qty, price: item.price,
-          note: note || undefined, station: item.station, status: item.station === "none" ? "served" : "new", at: nowMs(),
-        };
-        o.items.push(oi);
+        let tab = d.tabs.find((x) => x.tableId === tableId && x.status === "open");
+        if (!tab) {
+          tab = { id: uid(), name: t.name, status: "open", createdAt: nowMs(), tableId };
+          d.tabs.push(tab);
+        }
+        target = { tabId: tab.id };
       }
-      const mi = d.menu.find((x) => x.id === item.id);
-      if (mi && mi.stock !== undefined) mi.stock = Math.max(0, mi.stock - qty);
+      for (const l of lines) {
+        const item = d.menu.find((m) => m.id === l.menuId && m.active);
+        if (!item) continue;
+        const qty = item.stock === undefined ? l.qty : Math.min(l.qty, item.stock);
+        if (qty > 0) putItem(d, target, item, qty, l.note, service, true);
+      }
+      log(d, "Tablet", "kiosk-order", t.name, service);
+    });
+  },
+  setItemService(orderItemId: string, service: Service) {
+    mutate((d) => {
+      for (const o of d.orders) {
+        const i = o.items.find((x) => x.id === orderItemId);
+        if (i) i.service = service === "takeout" ? "takeout" : undefined;
+      }
     });
   },
   changeQty(orderItemId: string, delta: number) {
@@ -363,7 +381,7 @@ export const actions = {
   /* ---------- checkout ---------- */
   checkout(
     by: string, target: { sessionId?: string; tabId?: string },
-    discount: { label: string; pct: number }, payments: Payment[]
+    discount: { label: string; pct: number }, payments: Payment[], message = ""
   ): Bill | null {
     let bill: Bill | null = null;
     mutate((d) => {
@@ -375,19 +393,35 @@ export const actions = {
       if (paid + 0.001 < total) return;
       const cashIn = payments.filter((p) => p.method === "cash").reduce((a, p) => a + p.amount, 0);
       const change = Math.min(cashIn, Math.max(0, Math.round((paid - total) * 100) / 100));
-      const net: Payment[] = payments.filter((p) => p.amount > 0).map((p) =>
-        p.method === "cash" ? { ...p, amount: Math.round((p.amount - change) * 100) / 100 } : p
-      );
+      let left = change; // change comes out of the cash payments only
+      const net: Payment[] = payments.filter((p) => p.amount > 0).map((p) => {
+        if (p.method !== "cash" || left <= 0) return p;
+        const take = Math.min(left, p.amount);
+        left = Math.round((left - take) * 100) / 100;
+        return { ...p, amount: Math.round((p.amount - take) * 100) / 100 };
+      });
+      const s = target.sessionId ? d.sessions.find((x) => x.id === target.sessionId) : undefined;
+      const notes: string[] = [];
+      for (const p of s?.pauses ?? []) {
+        if (p.reason) notes.push(`Paused ${fmtTime(p.from)}${p.to ? " to " + fmtTime(p.to) : ""}: ${p.reason}`);
+      }
+      for (const i of ordersFor(d, target).flatMap((o) => o.items)) {
+        if (i.voided && !i.billId) notes.push(`Removed ${i.qty} x ${i.name}: ${i.voided.reason}`);
+      }
+      if (message.trim()) notes.push(message.trim());
       bill = {
         id: uid(), no: d.settings.nextBillNo++, at: nowMs(), sessionId: target.sessionId, tabId: target.tabId,
         tableLabel: c.label, lines: c.lines, timeCharge: c.timeAmount, itemsTotal: c.itemsAmount,
         discountLabel: discount.pct ? discount.label : "", discount: discAmt, total,
-        payments: net, change, cashier: by, shiftId: shift?.id, minutes: c.minutes,
+        payments: net, change, tendered: cashIn || undefined, cashier: by, shiftId: shift?.id, minutes: c.minutes,
+        service: c.service, notes,
       };
       d.bills.unshift(bill);
-      if (target.sessionId) {
-        const s = d.sessions.find((x) => x.id === target.sessionId);
-        if (s) s.status = "billed";
+      for (const o of ordersFor(d, target)) for (const i of o.items) if (!i.voided && !i.billId) i.billId = bill.id;
+      if (s) {
+        // a prepaid table that is still playing stays open: this only records what has been collected
+        if (s.mode === "prepaid" && s.status === "active") s.prepaidPaid = Math.round((s.prepaidPaid + c.timeAmount) * 100) / 100;
+        else s.status = "billed";
       }
       if (target.tabId) {
         const t = d.tabs.find((x) => x.id === target.tabId);
@@ -402,15 +436,21 @@ export const actions = {
       const b = d.bills.find((x) => x.id === billId);
       if (!b) return;
       d.bills = d.bills.filter((x) => x.id !== billId);
+      const s = d.sessions.find((x) => x.id === b.sessionId);
+      if (s && s.status !== "billed") {
+        s.prepaidPaid = Math.max(0, Math.round((s.prepaidPaid - b.timeCharge) * 100) / 100);
+        for (const o of d.orders) for (const i of o.items) if (i.billId === billId) i.billId = undefined;
+      }
       log(d, by, "void-bill", `#${b.no}`, reason);
     });
   },
 
   /* ---------- reservations ---------- */
-  addReservation(name: string, phone: string, time: string, partySize: number, tableId?: string, waitlist = false) {
+  addReservation(name: string, phone: string, time: string, partySize: number, tableId?: string, waitlist = false, date?: string) {
     mutate((d) => {
-      d.reservations.push({ id: uid(), name, phone, time, partySize, tableId, status: waitlist ? "waitlist" : "booked", createdAt: nowMs() });
-      if (tableId && !waitlist) {
+      d.reservations.push({ id: uid(), name, phone, time, date, partySize, tableId, status: waitlist ? "waitlist" : "booked", createdAt: nowMs() });
+      // only today's bookings mark a table as reserved on the floor
+      if (tableId && !waitlist && (!date || date === dayKey(nowMs()))) {
         const t = d.tables.find((x) => x.id === tableId);
         if (t) t.reservedFor = { name, time };
       }
@@ -475,29 +515,68 @@ export const actions = {
   },
 };
 
+/* ---------- orders ---------- */
+function putItem(
+  d: DB, target: { sessionId?: string; tabId?: string }, item: MenuItem, qty: number, note: string, service: Service, kiosk = false
+) {
+  let o: Order | undefined = ordersFor(d, target)[0];
+  if (!o) {
+    o = { id: uid(), sessionId: target.sessionId, tabId: target.tabId, items: [] };
+    d.orders.push(o);
+  }
+  const status: OrderItem["status"] = item.station === "none" ? "served" : kiosk ? "preparing" : "new";
+  const existing = o.items.find(
+    (i) => i.menuItemId === item.id && !i.voided && !i.billId && i.status === "new" && status === "new"
+      && (i.note ?? "") === note && (i.service ?? "dine-in") === service
+  );
+  if (existing) existing.qty += qty;
+  else {
+    o.items.push({
+      id: uid(), menuItemId: item.id, name: item.name, qty, price: item.price, note: note || undefined,
+      station: item.station, status, at: nowMs(), service: service === "takeout" ? "takeout" : undefined, kiosk: kiosk || undefined,
+    });
+  }
+  const mi = d.menu.find((x) => x.id === item.id);
+  if (mi && mi.stock !== undefined) mi.stock = Math.max(0, mi.stock - qty);
+}
+
+export const dayKey = (t: number) => {
+  const x = new Date(t);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+};
+
 /* ---------- bill computation ---------- */
+/** What is still to be paid for a table or walk-in tab: anything already on an earlier bill is left out. */
 export function computeCharges(d: DB, target: { sessionId?: string; tabId?: string }, now: number) {
-  const orders = ordersFor(d, target);
+  const items = liveItems(ordersFor(d, target)).filter((i) => !i.billId);
   const lines: BillLine[] = [];
-  let timeAmount = 0, minutes: number | undefined, label = "";
+  let timeAmount = 0, minutes: number | undefined, label = "", playing = false;
   if (target.sessionId) {
     const s = d.sessions.find((x) => x.id === target.sessionId);
     if (s) {
+      playing = true;
       const t = d.tables.find((x) => x.id === s.tableId);
       label = (t?.name ?? "Table") + (s.customer ? ` · ${s.customer}` : "");
       const tc = timeCharge(s, now);
-      timeAmount = tc.amount; minutes = tc.minutes;
-      lines.push({
-        label: `Table time (${Math.floor(tc.minutes / 60)}h ${Math.round(tc.minutes % 60)}m @ ₱${s.plan.hourlyRate}/hr)`,
-        qty: 1, amount: tc.amount,
-      });
+      timeAmount = Math.max(0, Math.round((tc.amount - s.prepaidPaid) * 100) / 100);
+      minutes = tc.minutes;
+      if (timeAmount > 0) {
+        lines.push({
+          label: `Table time (${Math.floor(tc.minutes / 60)}h ${Math.round(tc.minutes % 60)}m @ ₱${s.plan.hourlyRate}/hr)`,
+          qty: 1, amount: timeAmount, note: s.prepaidPaid > 0 ? `${peso(s.prepaidPaid)} already paid` : undefined,
+        });
+      }
     }
   } else if (target.tabId) {
-    label = "Tab · " + (d.tabs.find((x) => x.id === target.tabId)?.name ?? "");
+    const tab = d.tabs.find((x) => x.id === target.tabId);
+    label = tab?.tableId ? tab.name : "Tab · " + (tab?.name ?? "");
   }
-  for (const i of liveItems(orders)) lines.push({ label: i.name, qty: i.qty, amount: i.price * i.qty });
-  const itemsAmount = itemsTotal(orders);
-  return { lines, timeAmount, itemsAmount, subtotal: timeAmount + itemsAmount, minutes, label };
+  for (const i of items) lines.push({ label: i.name, qty: i.qty, amount: i.price * i.qty, note: i.note, takeout: i.service === "takeout" || undefined });
+  const itemsAmount = items.reduce((a, i) => a + i.price * i.qty, 0);
+  const out = items.some((i) => i.service === "takeout");
+  const inside = playing || items.some((i) => i.service !== "takeout");
+  const service = out && inside ? "DINE IN + TAKE OUT" : out ? "TAKE OUT" : "DINE IN";
+  return { lines, timeAmount, itemsAmount, subtotal: Math.round((timeAmount + itemsAmount) * 100) / 100, minutes, label, service };
 }
 
 /* ---------- reports ---------- */

@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Ban, UtensilsCrossed, CalendarClock, Circle, Hourglass, Pause, Play, Receipt, TriangleAlert, AlarmClock, Search } from "lucide-react";
-import { useDB, activeSessionFor, ordersFor, actions } from "@/lib/store";
-import { fmtDur, fmtMins, fmtTime, peso, playedMs, sessionState, prepaidLeftMs, timeCharge, itemsTotal, overtime, type TableState } from "@/lib/billing";
+import { useDB, activeSessionFor, ordersFor, actions, computeCharges } from "@/lib/store";
+import { fmtDur, fmtMins, fmtTime, peso, playedMs, sessionState, prepaidLeftMs, overtime, type TableState } from "@/lib/billing";
 import type { DB, TableDef } from "@/lib/types";
 import { cx, useNow, beep } from "./ui";
 import TableSheet from "./TableSheet";
@@ -66,7 +66,7 @@ export function TableCard({ d, t, now, onOpen }: { d: DB; t: TableDef; now: numb
   const ot = s ? overtime(s, now) : null;
   const left = s && prepaid ? prepaidLeftMs(s, now) : 0;
   const pct = s && prepaid ? Math.min(100, (playedMs(s, now) / (s.prepaidMins * 60000)) * 100) : 0;
-  const total = s ? timeCharge(s, now).amount + itemsTotal(orders) : 0;
+  const total = s ? computeCharges(d, { sessionId: s.id }, now).subtotal : 0; // still to collect
   const endsAt = s && prepaid ? s.startedAt + s.prepaidMins * 60000 + s.pauses.reduce((a, p) => a + ((p.to ?? now) - p.from), 0) : 0;
 
   const clock = !s ? "" : prepaid && left >= 0 ? fmtDur(left) : ot ? "+" + fmtDur(ot.ms) : fmtDur(playedMs(s, now));
@@ -105,10 +105,10 @@ export function TableCard({ d, t, now, onOpen }: { d: DB; t: TableDef; now: numb
       <span className="mt-1.5 flex min-h-9 items-center justify-between gap-2">
         {s ? (
           <>
-            <span className={cx("num font-display text-[1.35rem] font-black leading-none tracking-tight sm:text-2xl xl:text-[1.75rem]", state === "overtime" && "text-danger", state === "ending" && "text-ember", state === "paused" && "text-slate")}>{clock}</span>
+            <span className={cx("num font-display text-[1.35rem] font-black leading-none tracking-tight sm:text-2xl lg:text-[1.35rem] 2xl:text-[1.75rem]", state === "overtime" && "text-danger", state === "ending" && "text-ember", state === "paused" && "text-slate")}>{clock}</span>
             <span className="flex items-center gap-1.5">
               {orderCount > 0 && <span className="inline-flex items-center gap-0.5 text-[11px] text-mute"><UtensilsCrossed size={11} />{orderCount}</span>}
-              <span className="num font-display text-base font-black text-amber xl:text-lg">{peso(total).replace(".00", "")}</span>
+              <span className="num font-display text-base font-black text-amber 2xl:text-lg">{total === 0 && s.prepaidPaid > 0 ? <span className="text-ok">PAID</span> : peso(total).replace(".00", "")}</span>
             </span>
           </>
         ) : (
@@ -129,7 +129,7 @@ export function TableCard({ d, t, now, onOpen }: { d: DB; t: TableDef; now: numb
 }
 
 /** Five across and two down fills the cashier screen, so all ten tables are visible without scrolling. */
-export const GRID = "grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5 lg:gap-4 lg:[grid-auto-rows:minmax(15.5rem,calc((100dvh-11.5rem)/2))]";
+export const GRID = "grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5 lg:gap-4 lg:[grid-auto-rows:minmax(15.5rem,calc((100dvh-8rem)/2))]";
 
 const FILTERS = [
   { id: "all", label: "All" },

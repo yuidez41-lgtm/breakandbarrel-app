@@ -12,7 +12,8 @@ import Checkout from "./Checkout";
 
 const START_BLOCKS = [60, 120, 180, 240]; // a table opens for at least 1 hour
 const EXT_BLOCKS = [30, 60, 90, 120]; // 30 minutes can only be added once the first hour is done
-type View = "main" | "order" | "checkout" | "transfer" | "pause" | "extend" | "void" | "close" | "reserve";
+type View = "main" | "order" | "checkout" | "transfer" | "pause" | "extend" | "void" | "close" | "reserve" | "end";
+const EARLY_MINS = 5; // a session this new is not offered "Finish and bill" up front
 
 export default function TableSheet({ tableId, onClose, startView = "main", customerName = "" }: { tableId: string; onClose: () => void; startView?: View; customerName?: string }) {
   const d = useDB();
@@ -49,7 +50,11 @@ export default function TableSheet({ tableId, onClose, startView = "main", custo
   const prepaidLeft = s && s.mode === "prepaid" ? prepaidLeftMs(s, now) : 0;
   const timer = s ? (s.mode === "prepaid" && s.status === "active" && prepaidLeft >= 0 ? fmtDur(prepaidLeft) : ot ? "+" + fmtDur(ot.ms) : fmtDur(playedMs(s, now))) : "";
   const timerLabel = !s ? "" : s.status === "ended" ? "Total played" : s.mode === "prepaid" ? (prepaidLeft >= 0 ? "Time left" : "Overtime") : "Time played";
-  const items = s ? ordersFor(d, { sessionId: s.id }).flatMap((o) => o.items).filter((i) => !i.voided) : [];
+  const items = s ? ordersFor(d, { sessionId: s.id }).flatMap((o) => o.items).filter((i) => !i.voided && !i.billId) : [];
+  const due = charges?.subtotal ?? 0;
+  const early = !!s && s.mode === "open" && playedMin < EARLY_MINS;
+  const wrappingUp = !!s && s.mode === "prepaid" && prepaidLeft <= 10 * 60000; // last 10 minutes or overtime
+  const collect = () => { if (!s) return; setCoId(s.id); setView("checkout"); };
 
   return (
     <Modal title={t.name} onClose={onClose} side>
@@ -208,8 +213,9 @@ export default function TableSheet({ tableId, onClose, startView = "main", custo
           <div className="rounded-2xl border border-line bg-night p-4">
             <div className="mb-2 text-xs font-bold uppercase tracking-[.14em] text-mute">Bill so far</div>
             <Row k={`Table time (${fmtMins(charges?.minutes ?? 0)})`} v={peso(charges?.timeAmount ?? 0)} />
+            {s.prepaidPaid > 0 && <div className="py-0.5 text-sm text-ok">{peso(s.prepaidPaid)} of table time already paid</div>}
             {ot && ot.charge > 0 && <Row k={`includes overtime (${ot.mins} min)`} v={peso(ot.charge)} sub />}
-            {items.map((i) => <Row key={i.id} k={`${i.qty} x ${i.name}`} v={peso(i.qty * i.price)} />)}
+            {items.map((i) => <Row key={i.id} k={`${i.qty} x ${i.name}${i.service === "takeout" ? " (take out)" : ""}`} v={peso(i.qty * i.price)} />)}
             {FEATURES.orders && items.length === 0 && <div className="py-1 text-sm text-mute">No food or drinks ordered.</div>}
             <div className="mt-2 flex items-baseline justify-between border-t border-line pt-2">
               <span className="font-semibold">Total</span>
@@ -221,14 +227,36 @@ export default function TableSheet({ tableId, onClose, startView = "main", custo
             <div className="text-xs text-mute">Pauses: {s.pauses.map((p) => `${fmtTime(p.from)} to ${p.to ? fmtTime(p.to) : "now"} (${p.reason || "no reason"})`).join(", ")}</div>
           )}
 
-          {s.status === "active"
-            ? <Btn v="primary" size="lg" className="w-full" onClick={() => actions.end(by, s.id)}><Square size={16} className="mr-2 inline -mt-0.5" />Finish and bill</Btn>
-            : <Btn v="primary" size="lg" className="w-full" onClick={() => { setCoId(s.id); setView("checkout"); }}><Receipt size={18} className="mr-2 inline -mt-0.5" />Take payment, {peso(charges?.subtotal ?? 0)}</Btn>}
-          {s.status === "active" && <Btn v="ghost" size="sm" className="w-full" onClick={() => { setCoId(s.id); setView("checkout"); }}>Take payment without finishing</Btn>}
+          {s.status === "ended" && (
+            <Btn v="primary" size="lg" className="w-full" onClick={collect}><Receipt size={18} className="mr-2 inline -mt-0.5" />Take payment, {peso(due)}</Btn>
+          )}
+          {s.status === "active" && s.mode === "open" && !early && (
+            <Btn v="primary" size="lg" className="w-full" onClick={() => actions.end(by, s.id)}><Square size={16} className="mr-2 inline -mt-0.5" />Finish and bill</Btn>
+          )}
+          {s.status === "active" && s.mode === "prepaid" && wrappingUp && (
+            <Btn v="primary" size="lg" className="w-full" onClick={() => actions.end(by, s.id)}><Square size={16} className="mr-2 inline -mt-0.5" />{due > 0 ? "Finish and bill" : "Finish session"}</Btn>
+          )}
+          {s.status === "active" && s.mode === "prepaid" && due > 0 && (
+            <Btn v={wrappingUp ? "soft" : "primary"} size="lg" className="w-full" onClick={collect}><Receipt size={18} className="mr-2 inline -mt-0.5" />Collect {peso(due)}, keep playing</Btn>
+          )}
+          {s.status === "active" && ((s.mode === "prepaid" && !wrappingUp) || early) && (
+            <Btn v="ghost" size="sm" className="w-full" onClick={() => setView("end")}>End session early</Btn>
+          )}
           <Btn v="ghost" size="sm" className="w-full text-danger" onClick={() => (isManager(user) ? (setReason(""), setView("void")) : setGate("void"))}>Void this session (mistake)</Btn>
         </div>
       )}
 
+      {s && view === "end" && (
+        <div className="space-y-3">
+          <p className="rounded-2xl border border-ember/40 bg-ember/10 p-4 text-sm">
+            Only <b>{fmtMins(Math.round(playedMin))}</b> played{s.mode === "prepaid" ? ` of ${fmtMins(s.prepaidMins)}` : ""}. Ending now stops the clock and the bill will be <b className="text-amber">{peso(due)}</b>. If this table was started by mistake, void it instead.
+          </p>
+          <div className="flex gap-2">
+            <Btn className="flex-1" onClick={() => setView("main")}>Keep playing</Btn>
+            <Btn v="primary" className="flex-1" onClick={() => { actions.end(by, s.id); setView("main"); }}>End now</Btn>
+          </div>
+        </div>
+      )}
       {s && view === "pause" && (
         <div className="space-y-3">
           <div className="flex flex-wrap gap-2">

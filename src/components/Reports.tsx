@@ -8,7 +8,7 @@ import { useUser } from "@/lib/useUser";
 import { printBillViaAgent } from "@/lib/agent";
 import type { Bill, PayMethod } from "@/lib/types";
 import { Btn, Card, Chip, cx, downloadCsv, Empty, inputCls, ManagerGate, Modal, PageHeader, Segmented, Stat } from "./ui";
-import { Receipt as ReceiptSlip } from "./Checkout";
+import { ReceiptPreview } from "./Receipt";
 import { Donut } from "./Dashboard";
 
 const DAY = 86400000;
@@ -223,7 +223,7 @@ export default function Reports() {
                       {b.lines.map((l, i) => <div key={i} className="flex justify-between py-0.5 text-sm"><span>{l.qty > 1 ? `${l.qty} x ` : ""}{l.label}</span><span className="num">{peso(l.amount)}</span></div>)}
                       {b.discount > 0 && <div className="flex justify-between py-0.5 text-sm text-ok"><span>{b.discountLabel}</span><span className="num">-{peso(b.discount)}</span></div>}
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-                        <span className="text-xs text-mute">{b.payments.map((p) => `${p.method === "gcash" ? "GCash" : p.method} ${peso(p.amount)}${p.ref ? " (ref " + p.ref + ")" : ""}`).join(" + ")}{b.change > 0 ? ` · change ${peso(b.change)}` : ""}</span>
+                        <span className="text-xs text-mute">{b.payments.map((p) => `${p.method === "gcash" ? "GCash" : p.method} ${peso(p.amount)}${p.ref ? " (ref " + p.ref + ")" : ""}`).join(" + ")}{b.tendered ? ` · received ${peso(b.tendered)}` : ""}{b.change > 0 ? ` · change ${peso(b.change)}` : ""}</span>
                         <div className="flex gap-2">
                           <Btn size="sm" onClick={() => setReprint(b)}><Printer size={15} className="mr-1.5 inline -mt-0.5" />Reprint</Btn>
                           <Btn size="sm" v="ghost" className="text-danger" onClick={() => (isManager(user) ? setVoidB(b) : setGate(b))}>Void bill</Btn>
@@ -241,7 +241,7 @@ export default function Reports() {
       {reprint && (
         <Modal title={`Reprint bill #${reprint.no}`} onClose={() => setReprint(null)}>
           <Btn v="primary" className="w-full" onClick={async () => { if (!(await printBillViaAgent(reprint, d.settings, false))) window.print(); }}><Printer size={18} className="mr-2 inline -mt-0.5" />Print</Btn>
-          <ReceiptSlip bill={reprint} settings={d.settings} />
+          <ReceiptPreview bill={reprint} settings={d.settings} className="mt-4" />
         </Modal>
       )}
       {gate && <ManagerGate user={user} title="Void bill" onClose={() => setGate(null)} onOk={() => { setVoidB(gate); setGate(null); }} />}

@@ -2,7 +2,7 @@
 import { FEATURES } from "@/lib/features";
 import { useMemo, useState } from "react";
 import { ChevronDown, Clock, Search, UserRound, Users, Table2, Hourglass, Infinity as Inf } from "lucide-react";
-import { useDB, ordersFor } from "@/lib/store";
+import { useDB, ordersFor, computeCharges } from "@/lib/store";
 import { fmtMins, fmtTime, peso, playedMs, timeCharge } from "@/lib/billing";
 import { nowMs } from "@/lib/clock";
 import type { Bill, DB, Session } from "@/lib/types";
@@ -26,9 +26,10 @@ interface Row {
 function rowsOf(d: DB, now: number): Row[] {
   return d.sessions.map((s) => {
     const t = d.tables.find((x) => x.id === s.tableId);
-    const bill = d.bills.find((b) => b.sessionId === s.id);
+    const bills = d.bills.filter((b) => b.sessionId === s.id); // newest first
+    const bill = bills[0];
     const live = s.status !== "billed";
-    const total = bill ? bill.total : live ? timeCharge(s, now).amount + ordersFor(d, { sessionId: s.id }).flatMap((o) => o.items).filter((i) => !i.voided).reduce((a, i) => a + i.price * i.qty, 0) : 0;
+    const total = bills.reduce((a, b) => a + b.total, 0) + (live ? computeCharges(d, { sessionId: s.id }, now).subtotal : 0);
     return { s, table: t?.name ?? "Table", tableNo: t?.number ?? 0, minutes: Math.round(playedMs(s, now) / 60000), bill, total, live };
   }).sort((a, b) => b.s.startedAt - a.s.startedAt);
 }
@@ -142,7 +143,7 @@ export default function History() {
                 const head = dl !== lastDay ? dl : null;
                 lastDay = dl;
                 const isOpen = open === r.s.id;
-                const items = r.bill ? r.bill.lines.filter((l) => !l.label.startsWith("Table time")) : ordersFor(d, { sessionId: r.s.id }).flatMap((o) => o.items).filter((i) => !i.voided).map((i) => ({ label: i.name, qty: i.qty, amount: i.price * i.qty }));
+                const items = ordersFor(d, { sessionId: r.s.id }).flatMap((o) => o.items).filter((i) => !i.voided).map((i) => ({ label: i.name, qty: i.qty, amount: i.price * i.qty }));
                 return (
                   <li key={r.s.id}>
                     {head && <div className="mb-1 mt-4 text-[11px] font-bold uppercase tracking-[.14em] text-mute first:mt-0">{head}</div>}

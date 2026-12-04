@@ -1,37 +1,65 @@
 "use client";
-import { useEffect, useState } from "react";
-import { Banknote, Hammer, History as HistoryIcon, LogOut, Settings as Cog, Tv, type LucideIcon } from "lucide-react";
-import { loginPin, logout, useDB } from "@/lib/store";
+import { useEffect, useRef, useState } from "react";
+import { BarChart3, CalendarDays, History as HistoryIcon, LogOut, Settings as Cog, TabletSmartphone, Tv, UtensilsCrossed, Vault, type LucideIcon } from "lucide-react";
+import { dayKey, loginPin, logout, useDB } from "@/lib/store";
 import { useUser } from "@/lib/useUser";
-import { cx, PinPad, useNow } from "@/components/ui";
+import { beep, cx, PinPad, Toast, useNow } from "@/components/ui";
 import { Ball, Logo, LogoMark, LogoNeon } from "@/components/Logo";
 import Floor from "@/components/Floor";
 import History from "@/components/History";
 import Sales from "@/components/Sales";
 import Settings from "@/components/Settings";
-import ComingSoon from "@/components/ComingSoon";
-// Orders, Reservations and Shift stay in the codebase and return when switched on in lib/features.
-import Orders from "@/components/Orders";
+// Orders, Reservations and Shift are switched on and off in lib/features.
+import Orders, { pendingCount } from "@/components/Orders";
 import Reservations from "@/components/Reservations";
 import Shift from "@/components/Shift";
 import { SyncBadge } from "@/components/SyncRunner";
 import { FEATURES } from "@/lib/features";
 import type { Role } from "@/lib/types";
 
-type NavItem = { id: string; label: string; Icon: LucideIcon | typeof Ball; roles: Role[]; show?: boolean; soon?: boolean };
+type NavItem = { id: string; label: string; Icon: LucideIcon | typeof Ball; roles: Role[]; show?: boolean };
 const ALL: Role[] = ["owner", "manager", "cashier", "waiter"];
 const STAFF: Role[] = ["owner", "manager", "cashier"];
 const BOSS: Role[] = ["owner", "manager"];
 const NAV: NavItem[] = [
   { id: "floor", label: "Tables", Icon: Ball, roles: ALL },
-  { id: "orders", label: "Orders", Icon: Ball, roles: ALL, show: FEATURES.orders },
-  { id: "book", label: "Bookings", Icon: Ball, roles: STAFF, show: FEATURES.bookings },
-  { id: "shift", label: "Shift", Icon: Banknote, roles: STAFF, show: FEATURES.shift },
+  { id: "orders", label: "Orders", Icon: UtensilsCrossed, roles: ALL, show: FEATURES.orders },
+  { id: "book", label: "Bookings", Icon: CalendarDays, roles: STAFF, show: FEATURES.bookings },
+  { id: "shift", label: "Shift", Icon: Vault, roles: STAFF, show: FEATURES.shift },
   { id: "history", label: "History", Icon: HistoryIcon, roles: STAFF },
-  { id: "sales", label: "Sales", Icon: Banknote, roles: BOSS },
+  { id: "sales", label: "Sales", Icon: BarChart3, roles: BOSS },
   { id: "settings", label: "Settings", Icon: Cog, roles: BOSS },
-  { id: "soon", label: "Coming soon", Icon: Hammer, roles: ALL, show: !(FEATURES.orders && FEATURES.bookings && FEATURES.shift), soon: true },
 ];
+const SCREENS = [
+  { href: "/tv", label: "TV wall", Icon: Tv },
+  { href: "/kiosk?preview=1", label: "Table menu", Icon: TabletSmartphone },
+];
+
+/** Beeps and says which table when an order arrives from a table tablet. */
+function useTabletAlert(on: boolean) {
+  const d = useDB();
+  const seen = useRef<Set<string> | null>(null);
+  const [msg, setMsg] = useState("");
+  useEffect(() => {
+    const items = d.orders.flatMap((o) => o.items.filter((i) => i.kiosk).map((i) => ({ o, i })));
+    const first = seen.current === null;
+    const known = (seen.current ??= new Set());
+    const fresh = items.filter((x) => !known.has(x.i.id));
+    fresh.forEach((x) => known.add(x.i.id));
+    // anything already there when the screen opened, or synced late, is not announced
+    if (first || !on || !fresh.some((x) => Date.now() - x.i.at < 120_000)) return;
+    const { o } = fresh[fresh.length - 1];
+    const tableId = d.sessions.find((s) => s.id === o.sessionId)?.tableId ?? d.tabs.find((t) => t.id === o.tabId)?.tableId;
+    setMsg(`New tablet order: ${d.tables.find((t) => t.id === tableId)?.name ?? "a table"}`);
+    if (d.settings.soundOn) beep(3);
+  }, [d, on]);
+  useEffect(() => {
+    if (!msg) return;
+    const t = setTimeout(() => setMsg(""), 6000);
+    return () => clearTimeout(t);
+  }, [msg]);
+  return msg;
+}
 
 export default function Home() {
   const user = useUser();
@@ -41,6 +69,7 @@ export default function Home() {
   const [err, setErr] = useState("");
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
+  const alert = useTabletAlert(!!user);
 
   if (!ready) return <main className="min-h-dvh bg-night" />;
   if (!user) {
@@ -59,49 +88,76 @@ export default function Home() {
   const nav = NAV.filter((n) => n.show !== false && n.roles.includes(user.role));
   const cur = nav.find((n) => n.id === page) ? page : "floor";
 
+  const today = dayKey(now);
+  const badges: Record<string, number> = {
+    orders: pendingCount(d),
+    book: d.reservations.filter((r) => r.status === "waitlist" || (r.status === "booked" && (r.date ?? today) <= today)).length,
+  };
+  const signOut = () => { setPage("floor"); logout(); };
+
   return (
-    <div className="min-h-dvh bg-[radial-gradient(ellipse_at_top,rgba(245,165,36,.07),transparent_45%)]">
-      <header className="sticky top-0 z-30 border-b border-line bg-night/90 backdrop-blur">
-        <div className="flex h-[4.5rem] items-center gap-3 px-4 lg:px-6">
-          <button onClick={() => setPage("floor")} aria-label={d.settings.businessName} className="shrink-0">
-            <span className="hidden sm:block"><Logo className="h-12" /></span>
-            <span className="sm:hidden"><LogoMark size={40} /></span>
-          </button>
+    <div className="min-h-dvh bg-[radial-gradient(ellipse_at_top,rgba(245,165,36,.07),transparent_45%)] md:pl-[5.5rem] xl:pl-64">
+      {/* ---------- sidebar (tablet and desktop) ---------- */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[5.5rem] flex-col border-r border-line bg-[linear-gradient(180deg,#1c1a17,#121213_40%)] md:flex xl:w-64">
+        <button onClick={() => setPage("floor")} aria-label={d.settings.businessName} className="flex h-24 shrink-0 items-center justify-center px-2">
+          <span className="hidden xl:block"><Logo className="h-16" /></span>
+          <span className="xl:hidden"><LogoMark size={40} /></span>
+        </button>
 
-          <nav className="mx-auto hidden items-center gap-1 rounded-2xl border border-line bg-surface p-1 md:flex">
-            {nav.map((n) => (
-              <button
-                key={n.id}
-                onClick={() => setPage(n.id)}
-                aria-current={cur === n.id ? "page" : undefined}
-                className={cx(
-                  "flex min-h-12 items-center gap-2 rounded-xl px-3.5 text-[15px] font-bold transition lg:px-5",
-                  cur === n.id ? "bg-amber text-night shadow-[0_0_20px_rgba(245,165,36,.35)]" : n.soon ? "text-mute/70 hover:bg-surface2 hover:text-ink" : "text-ink/80 hover:bg-surface2 hover:text-ink"
-                )}
-              >
-                <n.Icon size={19} />
-                <span className={cx(n.soon && "hidden xl:inline")}>{n.label}</span>
-              </button>
-            ))}
-          </nav>
-
-          <div className="ml-auto flex shrink-0 items-center gap-2 md:ml-0">
-            <div className="hidden text-right leading-tight xl:block">
-              <div className="num font-display text-lg font-black">{new Date(now).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })}</div>
-              <div className="text-[11px] text-mute">{new Date(now).toLocaleDateString("en-PH", { weekday: "short", month: "short", day: "numeric" })}</div>
-            </div>
-            <SyncBadge />
-            <a href="/tv" target="_blank" rel="noreferrer" aria-label="Open the TV wall" title="TV wall" className="hidden h-11 w-11 place-items-center rounded-xl bg-surface text-mute transition hover:text-ink sm:grid"><Tv size={19} /></a>
-            <button onClick={() => { setPage("floor"); logout(); }} title="Switch user" aria-label={`Signed in as ${user.name}. Switch user`} className="flex h-11 items-center gap-2 rounded-xl bg-surface pl-1.5 pr-3 transition hover:bg-surface2">
-              <span className="grid h-8 w-8 place-items-center rounded-lg bg-amber font-display font-black text-night">{user.name.slice(0, 1).toUpperCase()}</span>
-              <span className="hidden text-sm font-semibold lg:inline">{user.name}</span>
-              <LogOut size={16} className="text-mute" />
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3">
+          {nav.map((n) => (
+            <button
+              key={n.id}
+              onClick={() => setPage(n.id)}
+              aria-current={cur === n.id ? "page" : undefined}
+              className={cx(
+                "relative flex w-full flex-col items-center gap-1 rounded-2xl px-1 py-2.5 text-[11px] font-bold transition xl:flex-row xl:gap-3 xl:px-4 xl:py-3 xl:text-[15px]",
+                cur === n.id ? "bg-amber text-night shadow-[0_0_24px_rgba(245,165,36,.35)]" : "text-ink/70 hover:bg-surface2 hover:text-ink"
+              )}
+            >
+              <n.Icon size={21} />
+              <span>{n.label}</span>
+              {badges[n.id] > 0 && <span className={cx("num absolute right-1.5 top-1 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] font-black xl:static xl:ml-auto", cur === n.id ? "bg-night text-amber" : "bg-ember text-white")}>{badges[n.id]}</span>}
             </button>
+          ))}
+
+          <div className="!mt-4 space-y-1 border-t border-line pt-3">
+            <div className="hidden px-4 pb-1 text-[10px] font-bold uppercase tracking-[.18em] text-mute xl:block">Other screens</div>
+            {SCREENS.map((x) => (
+              <a key={x.href} href={x.href} target="_blank" rel="noreferrer" className="flex flex-col items-center gap-1 rounded-2xl px-1 py-2 text-center text-[11px] font-semibold text-mute transition hover:bg-surface2 hover:text-ink xl:flex-row xl:gap-3 xl:px-4 xl:text-sm">
+                <x.Icon size={19} />{x.label}
+              </a>
+            ))}
           </div>
+        </nav>
+
+        <div className="space-y-2 border-t border-line p-3">
+          <div className="hidden px-1 leading-tight xl:block">
+            <div className="num font-display text-2xl font-black">{new Date(now).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })}</div>
+            <div className="text-xs text-mute">{new Date(now).toLocaleDateString("en-PH", { weekday: "long", month: "short", day: "numeric" })}</div>
+          </div>
+          <SyncBadge className="w-full justify-center text-center !text-[10px] xl:!text-xs" />
+          <button onClick={signOut} title="Switch user" aria-label={`Signed in as ${user.name}. Switch user`} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface p-2 transition hover:bg-surface2 xl:justify-start">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber font-display font-black text-night">{user.name.slice(0, 1).toUpperCase()}</span>
+            <span className="hidden min-w-0 flex-1 text-left leading-tight xl:block">
+              <span className="block truncate text-sm font-bold">{user.name}</span>
+              <span className="block text-[11px] capitalize text-mute">{user.role}</span>
+            </span>
+            <LogOut size={16} className="hidden text-mute xl:block" />
+          </button>
         </div>
+      </aside>
+
+      {/* ---------- phone top bar ---------- */}
+      <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-line bg-night/90 px-4 backdrop-blur md:hidden">
+        <button onClick={() => setPage("floor")} aria-label={d.settings.businessName}><LogoMark size={36} /></button>
+        <SyncBadge className="ml-auto" />
+        <button onClick={signOut} aria-label={`Signed in as ${user.name}. Switch user`} className="flex h-10 items-center gap-2 rounded-xl bg-surface px-3">
+          <span className="text-sm font-bold">{user.name}</span><LogOut size={15} className="text-mute" />
+        </button>
       </header>
 
-      <main className="p-4 pb-28 md:pb-6 lg:px-6">
+      <main className="p-4 pb-28 md:pb-8 lg:px-6 lg:pt-6">
         {cur === "floor" && <Floor />}
         {cur === "orders" && <Orders />}
         {cur === "book" && <Reservations />}
@@ -109,16 +165,17 @@ export default function Home() {
         {cur === "history" && <History />}
         {cur === "sales" && <Sales />}
         {cur === "settings" && <Settings />}
-        {cur === "soon" && <ComingSoon onBack={() => setPage("floor")} />}
       </main>
 
       <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         {nav.map((n) => (
-          <button key={n.id} onClick={() => setPage(n.id)} className={cx("flex min-h-16 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-semibold", cur === n.id ? "text-amber" : "text-mute")}>
-            <n.Icon size={21} />{n.soon ? "Soon" : n.label}
+          <button key={n.id} onClick={() => setPage(n.id)} className={cx("relative flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[10px] font-semibold", cur === n.id ? "text-amber" : "text-mute")}>
+            <n.Icon size={21} />{n.label}
+            {badges[n.id] > 0 && <span className="num absolute left-1/2 top-1 ml-2 grid h-4 min-w-4 place-items-center rounded-full bg-ember px-1 text-[10px] font-black text-white">{badges[n.id]}</span>}
           </button>
         ))}
       </nav>
+      <Toast msg={alert} />
     </div>
   );
 }

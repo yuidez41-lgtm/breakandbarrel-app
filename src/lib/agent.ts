@@ -1,7 +1,7 @@
 "use client";
 import { useSyncExternalStore } from "react";
 import type { Bill, Settings } from "./types";
-import { receiptBytes, toBase64 } from "./escpos";
+import { logoRaster, receiptBytes, toBase64 } from "./escpos";
 
 /** Talks to the Barrel Agent .exe on the cashier PC (http://127.0.0.1:9147). Settings are per device. */
 const KEY = "bb-agent-v1";
@@ -80,7 +80,7 @@ export const agentReady = () => getAgentLocal().enabled && state.reachable && st
 export async function printBillViaAgent(bill: Bill, settings: Settings, withDrawer: boolean): Promise<boolean> {
   if (!agentReady() || !state.printer) return false;
   const c = getAgentLocal();
-  const bytes = receiptBytes(bill, settings, c.cols, withDrawer);
+  const bytes = receiptBytes(bill, settings, c.cols, withDrawer, await logoRaster(c.cols));
   const r = await agentCall("/print", { method: "POST", body: JSON.stringify({ data: toBase64(bytes) }) });
   return r.ok;
 }
