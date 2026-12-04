@@ -9,6 +9,7 @@ import type { OrderItem } from "@/lib/types";
 import { Btn, cx, Field, inputCls, ManagerGate, Modal, useNow } from "./ui";
 import { STATE_META } from "./Floor";
 import OrderPanel from "./OrderPanel";
+import { TimePicker } from "./pickers";
 import { CALL_LABEL, openCalls } from "@/lib/calls";
 import Checkout from "./Checkout";
 
@@ -175,7 +176,7 @@ export default function TableSheet({ tableId, onClose, startView = "main", custo
       {view === "reserve" && !s && (
         <div className="space-y-3">
           <Field label="Name"><input className={inputCls} value={rName} onChange={(e) => setRName(e.target.value)} /></Field>
-          <Field label="Time"><input className={inputCls} type="time" value={rTime} onChange={(e) => setRTime(e.target.value)} /></Field>
+          <div><span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-mute">Time</span><TimePicker value={rTime} onChange={setRTime} /></div>
           <div className="flex gap-2">
             <Btn className="flex-1" onClick={() => setView("main")}>Back</Btn>
             {t.reservedFor && <Btn v="danger" onClick={() => { actions.reserveTable(tableId, "", ""); setView("main"); }}>Clear</Btn>}

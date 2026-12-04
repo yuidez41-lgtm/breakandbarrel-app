@@ -99,7 +99,7 @@ export default function DailyReports() {
         <Btn size="sm" onClick={exportMonth}><Download size={15} className="mr-1.5 inline -mt-0.5" />Month CSV</Btn>
       </PageHeader>
 
-      <div className="grid gap-4 xl:grid-cols-[26rem_1fr]">
+      <div className="space-y-6">
         {/* ---------------- calendar ---------------- */}
         <div className="space-y-4">
           <Card>
@@ -111,7 +111,7 @@ export default function DailyReports() {
               </div>
               <button aria-label="Next month" className="grid h-10 w-10 place-items-center rounded-xl bg-surface2 transition hover:bg-line" onClick={() => goMonth(1)}><ChevronRight size={18} /></button>
             </div>
-            <div className="grid grid-cols-7 gap-1.5">
+            <div className="grid grid-cols-7 gap-1.5 md:gap-2.5">
               {DOW.map((w) => <div key={w} className="pb-1 text-center text-[11px] font-bold uppercase tracking-wider text-mute">{w}</div>)}
               {cells.map((t, i) => {
                 if (t === null) return <div key={i} />;
@@ -124,12 +124,12 @@ export default function DailyReports() {
                     key={i}
                     onClick={() => pick(t)}
                     aria-label={`${new Date(t).toDateString()}, ${peso(v)}`}
-                    className={cx("relative flex aspect-square min-h-14 flex-col items-center justify-between rounded-xl border p-1.5 text-center transition", isSel ? "border-amber ring-2 ring-amber/40" : "border-transparent hover:border-line", t > today && "opacity-50")}
+                    className={cx("relative flex min-h-[4.5rem] flex-col items-start justify-between rounded-2xl border p-2 text-left transition md:min-h-[6.5rem] md:p-3", isSel ? "border-amber ring-2 ring-amber/40" : "border-transparent hover:border-line", t > today && "opacity-50")}
                     style={{ background: v > 0 ? `rgba(245,165,36,${0.1 + (v / max) * 0.45})` : "#1c1c1f" }}
                   >
-                    <span className={cx("num text-xs font-bold", isToday ? "grid h-5 w-5 place-items-center rounded-full bg-amber text-night" : "text-ink/90")}>{new Date(t).getDate()}</span>
-                    <span className="num text-[11px] font-bold leading-none">{v > 0 ? short(v) : ""}</span>
-                    <span className="text-[9px] leading-none text-mute">{n > 0 ? `${n} bill${n > 1 ? "s" : ""}` : ""}</span>
+                    <span className={cx("num text-sm font-bold md:text-base", isToday ? "grid h-7 w-7 place-items-center rounded-full bg-amber text-night" : "text-ink/90")}>{new Date(t).getDate()}</span>
+                    <span className="num font-display text-xs font-black leading-none md:text-xl">{v > 0 ? "₱" + short(v) : ""}</span>
+                    <span className="text-[10px] leading-none text-ink/60 md:text-xs">{n > 0 ? `${n} bill${n > 1 ? "s" : ""}` : ""}</span>
                   </button>
                 );
               })}
@@ -137,10 +137,10 @@ export default function DailyReports() {
             <div className="mt-3 flex items-center gap-2 text-[11px] text-mute"><span>Less</span>{[0.15, 0.3, 0.45, 0.6].map((o) => <span key={o} className="h-3 w-6 rounded" style={{ background: `rgba(245,165,36,${o})` }} />)}<span>More sales</span></div>
           </Card>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Stat label="Month sales" value={peso(monthSales)} accent Icon={TrendingUp} hint={`${monthBills} bills`} />
             <Stat label="Days open" value={String(openDays)} Icon={CalendarDays} hint={openDays ? `Avg ${peso(monthSales / openDays)} per day` : undefined} />
-            <div className="col-span-2"><Stat label="Best day" value={best && best.v > 0 ? peso(best.v) : "n/a"} Icon={Receipt} hint={best && best.v > 0 ? new Date(best.t).toLocaleDateString("en-PH", { weekday: "long", month: "short", day: "numeric" }) : "No sales this month yet"} /></div>
+            <div><Stat label="Best day" value={best && best.v > 0 ? peso(best.v) : "n/a"} Icon={Receipt} hint={best && best.v > 0 ? new Date(best.t).toLocaleDateString("en-PH", { weekday: "long", month: "short", day: "numeric" }) : "No sales this month yet"} /></div>
           </div>
         </div>
 

@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element */
 "use client";
 import { FEATURES } from "@/lib/features";
 import { useState } from "react";
@@ -10,6 +11,7 @@ import { useUser } from "@/lib/useUser";
 import type { Bill, PayMethod, Payment } from "@/lib/types";
 import { Btn, Chip, cx, Modal, inputCls } from "./ui";
 import { ReceiptPreview } from "./Receipt";
+import { Mark, paymentOptions } from "./PayBadges";
 
 type Target = { sessionId?: string; tabId?: string };
 
@@ -184,16 +186,23 @@ export default function Checkout({ target, onClose, onDone }: { target: Target; 
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
-            {METHODS.map(({ id, label, Icon }) => (
+          <div className="grid auto-cols-fr grid-flow-col gap-2">
+            {METHODS.filter((m) => m.id === "cash" || paymentOptions(d.settings)[m.id as "gcash" | "card"]).map(({ id, label, Icon }) => (
               <button key={id} onClick={() => setMethod(id)} className={cx("flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl border text-sm font-bold transition", method === id ? "border-amber bg-amber/10 text-amber" : "border-line text-mute hover:border-mute hover:text-ink")}>
                 <Icon size={22} />{label}
+                <span className="flex flex-wrap justify-center gap-1 px-1">{(id === "card" ? paymentOptions(d.settings).cards : [id]).map((c) => <Mark key={c} id={c} className="!h-5 !px-1.5 !text-[9px] [&_svg]:!h-3 [&_svg]:!w-5" />)}</span>
               </button>
             ))}
           </div>
 
           {method === "gcash" && (
             <div>
+              {(paymentOptions(d.settings).gcashQr || paymentOptions(d.settings).gcashNumber) && (
+                <div className="mb-3 flex items-center gap-4 rounded-2xl border border-[#007dfe]/50 bg-[#007dfe]/10 p-3">
+                  {paymentOptions(d.settings).gcashQr && <img src={paymentOptions(d.settings).gcashQr} alt="Shop GCash QR" className="h-36 w-36 rounded-xl bg-white object-contain p-1" />}
+                  <div className="text-sm"><Mark id="gcash" /><div className="mt-2 font-semibold">{paymentOptions(d.settings).gcashName}</div><div className="num text-lg font-black">{paymentOptions(d.settings).gcashNumber}</div></div>
+                </div>
+              )}
               <label className="mb-1 block text-[11px] font-bold uppercase tracking-[.14em] text-mute">GCash reference number (required)</label>
               <input className={inputCls} value={ref} onChange={(e) => setRef(e.target.value)} placeholder="e.g. 1234 567 890123" />
             </div>

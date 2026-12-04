@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Break &amp; Barrel Menu</string>
+    <!-- the table menu this app opens; change it here if the site moves, then rebuild -->
+    <string name="start_url">https://breakandbarrel-app.vercel.app/kiosk</string>
+    <style name="App" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+    </style>
+</resources>

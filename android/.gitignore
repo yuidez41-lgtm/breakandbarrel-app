@@ -1,0 +1,4 @@
+build/
+# signing key: keep a private copy somewhere safe, never commit it
+release.keystore
+keystore.properties

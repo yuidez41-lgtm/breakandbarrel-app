@@ -70,3 +70,10 @@ Overview page (live KPIs, live tables, sales chart with hover, payment mix, top 
 - MongoDB instead of the JSON file (swap `src/server/state.ts`)
 - Table merge, happy-hour auto rate switching mid-session
 - LORE tenant integration, online presence (GBP/website)
+
+## Accounts, devices and the Android app
+- Staff sign in with a username and password (Settings > Staff). Until a password is set, the person's PIN works as the password: set real ones before opening.
+- Settings > Business > Connect another device shows a QR code that opens a screen already connected.
+- Settings > Payments sets what the shop accepts (GCash with its QR, card brands).
+- Kitchen tablet (/kitchen): order tickets, plus the menu with "Sold out" and PIN-protected editing.
+- Table tablets can run the Android app in `android/`.

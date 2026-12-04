@@ -11,6 +11,7 @@ import { FoodArt } from "./FoodArt";
 import { PoolBall } from "./Floor";
 import { Logo, LogoNeon } from "./Logo";
 import { catIcon } from "./menuIcons";
+import { Accepted } from "./PayBadges";
 
 const TABLE = "bb-kiosk-table";
 const ORDER_WAIT_MS = 20_000; // between two orders from one tablet
@@ -98,7 +99,7 @@ export default function Kiosk() {
     .filter((x) => x.items.length);
   const lines = Object.entries(cart).flatMap(([id, l]) => {
     const item = menu.find((m) => m.id === id);
-    return item ? [{ item, ...l }] : [];
+    return item && !item.soldOut ? [{ item, ...l }] : [];
   });
   const count = lines.reduce((a, l) => a + l.qty, 0);
   const total = lines.reduce((a, l) => a + l.qty * l.item.price, 0);
@@ -191,7 +192,7 @@ export default function Kiosk() {
             </button>
           ))}
         </div>
-        <div className="w-full max-w-3xl space-y-3">{calls}{status}</div>
+        <div className="w-full max-w-3xl space-y-3">{calls}{status}<Accepted settings={d.settings} /></div>
         {mine.length > 0 && <Btn v="ghost" onClick={() => setShowOrders(true)}><Receipt size={18} className="mr-2 inline -mt-0.5" />See your orders</Btn>}
         {preview && <button className="text-xs font-semibold text-mute underline" onClick={() => { localStorage.removeItem(TABLE); setTableId(""); }}>Preview only: choose another table</button>}
         {showOrders && orders}
@@ -242,6 +243,7 @@ export default function Kiosk() {
         <div className="mb-3 flex items-baseline justify-between"><span className="text-mute">Total</span><span className="num font-display text-3xl font-black text-amber">{peso(total)}</span></div>
         <Btn v="primary" size="lg" className="w-full" disabled={!lines.length || orderWait > 0} onClick={place}>{orderWait > 0 && lines.length ? `Please wait ${Math.min(orderWait, ORDER_WAIT_MS / 1000)}s` : "Place order"}</Btn>
         <p className="mt-2 text-center text-xs text-mute">Added to {table.name}&apos;s bill.</p>
+        <Accepted settings={d.settings} className="mt-3" />
       </div>
     </div>
   );
@@ -287,7 +289,7 @@ export default function Kiosk() {
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-3">
                   {items.map((m) => {
                     const n = cart[m.id]?.qty ?? 0;
-                    const out = m.stock !== undefined && m.stock <= 0;
+                    const out = !!m.soldOut || (m.stock !== undefined && m.stock <= 0);
                     return (
                       <div key={m.id} className={cx("flex flex-col overflow-hidden rounded-3xl border-2 bg-surface transition", n ? "border-amber shadow-[0_0_24px_rgba(245,165,36,.25)]" : "border-line", out && "opacity-40")}>
                         {m.photo && (

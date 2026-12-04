@@ -1,13 +1,19 @@
+/* eslint-disable @next/next/no-img-element */
 "use client";
 import { FEATURES } from "@/lib/features";
-import { useMemo, useState } from "react";
-import { Building2, ClipboardList, Cpu, KeyRound, Plus, Search, Tag, Users, UtensilsCrossed, Wifi, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Building2, ClipboardList, Cpu, KeyRound, Plus, Tag, Users, UtensilsCrossed, Wifi, Trash2, Wallet } from "lucide-react";
 import { useDB, actions } from "@/lib/store";
 import { peso, timeCharge, fmtMins } from "@/lib/billing";
 import { getSyncKey, setSyncKey, useSyncStatus } from "@/lib/syncClient";
-import { FoodArt } from "./FoodArt";
+import MenuEditor from "./MenuEditor";
+import ConnectDevice from "./ConnectDevice";
+import { Accepted, CARD_BRANDS, Mark, paymentOptions } from "./PayBadges";
+import { FieldError } from "./pickers";
+import { hashPassword, usernameOf, MIN_PASSWORD } from "@/lib/password";
+import { PoolBall } from "./Floor";
 import { toSmallPhoto } from "@/lib/photo";
-import type { MenuItem, RatePlan, Role, Session, Staff } from "@/lib/types";
+import type { RatePlan, Role, Session, Staff } from "@/lib/types";
 import { Btn, Card, Chip, cx, Field, inputCls, Modal, PageHeader } from "./ui";
 import AgentPanel from "./AgentPanel";
 import ActivityFeed from "./ActivityFeed";
@@ -16,7 +22,8 @@ const TABS = [
   { id: "business", label: "Business", Icon: Building2, hint: "Name, receipt and discounts" },
   { id: "rates", label: "Rates and tables", Icon: Tag, hint: "Prices per hour and table setup" },
   { id: "menu", label: "Menu", Icon: UtensilsCrossed, hint: "Food, drinks and stock" },
-  { id: "staff", label: "Staff", Icon: Users, hint: "People, roles and PINs" },
+  { id: "payments", label: "Payments", Icon: Wallet, hint: "What guests can pay with" },
+  { id: "staff", label: "Staff", Icon: Users, hint: "Accounts, passwords and roles" },
   { id: "agent", label: "Barrel Agent", Icon: Cpu, hint: "Printer, drawer and table lights" },
   { id: "log", label: "Activity log", Icon: ClipboardList, hint: "Everything that happened" },
 ] as const;
@@ -42,10 +49,11 @@ export default function Settings() {
           <div className="mb-4"><h2 className="font-display text-xl font-extrabold">{cur.label}</h2><p className="text-sm text-mute">{cur.hint}</p></div>
           {tab === "business" && <Business />}
           {tab === "rates" && <Rates />}
-          {tab === "menu" && <MenuSettings />}
+          {tab === "menu" && <MenuEditor />}
+          {tab === "payments" && <Payments />}
           {tab === "staff" && <StaffSettings />}
           {tab === "agent" && <AgentPanel />}
-          {tab === "log" && <Card className="max-w-3xl"><ActivityFeed limit={300} /></Card>}
+          {tab === "log" && <div className="max-w-5xl"><ActivityFeed limit={300} detailed /></div>}
         </div>
       </div>
     </div>
@@ -84,6 +92,7 @@ function Business() {
           <Field label="Senior Citizen and PWD discount (%)"><Num className="max-w-32" value={s.scDiscountPct} onSave={(n) => actions.patchSettings({ scDiscountPct: n })} /></Field>
           <div className="mt-3 border-t border-line pt-2"><Toggle on={s.soundOn} onChange={(v) => actions.patchSettings({ soundOn: v })} label="Sound alerts" hint="Beep when a prepaid table has 10 and 5 minutes left." /></div>
         </Card>
+        <ConnectDevice />
         <SyncPanel />
         <Card title="Danger zone" hint="Clear test sales before opening for real, or reset everything back to the sample data.">
           <div className="flex flex-wrap gap-2"><ClearSalesButton /><ResetButton /></div>
@@ -103,6 +112,47 @@ function Business() {
           <div className="mt-1 text-center text-[9px]">This is not an official receipt.</div>
         </div>
       </Card>
+    </div>
+  );
+}
+
+function Payments() {
+  const d = useDB();
+  const p = paymentOptions(d.settings);
+  const save = (patch: Partial<typeof p>) => actions.patchSettings({ payments: { ...p, ...patch } });
+  return (
+    <div className="max-w-3xl space-y-4">
+      <Card title="What you accept" hint="Guests see these on the table tablets, and checkout only offers what is switched on.">
+        <Accepted settings={d.settings} className="!justify-start" />
+        <div className="mt-4 divide-y divide-line border-t border-line">
+          <div className="flex items-center justify-between py-3"><span className="flex items-center gap-3"><Mark id="cash" /><span className="text-sm font-semibold">Cash</span></span><Chip tone="ok">Always on</Chip></div>
+          <Toggle on={p.gcash} onChange={(v) => save({ gcash: v })} label="GCash" hint="Staff type the reference number at checkout." />
+          <Toggle on={p.card} onChange={(v) => save({ card: v })} label="Debit and credit cards" hint="Switch on only if the shop has a card machine." />
+        </div>
+        {p.card && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {CARD_BRANDS.map((c) => {
+              const on = p.cards.includes(c.id);
+              return <button key={c.id} onClick={() => save({ cards: on ? p.cards.filter((x) => x !== c.id) : [...p.cards, c.id] })} aria-pressed={on} className={cx("flex min-h-12 items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition", on ? "border-amber bg-amber/10" : "border-line opacity-60")}><Mark id={c.id} />{c.label}</button>;
+            })}
+          </div>
+        )}
+      </Card>
+      {p.gcash && (
+        <Card title="Your GCash" hint="Shown at checkout so the guest can scan and pay.">
+          <div className="flex flex-wrap items-start gap-4">
+            <label className="grid h-44 w-44 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-2xl border border-dashed border-line bg-night text-center text-sm font-semibold text-mute hover:text-amber">
+              {p.gcashQr ? <img src={p.gcashQr} alt="Shop GCash QR" className="h-full w-full object-contain" /> : <span className="px-3">Add a picture of your GCash QR</span>}
+              <input type="file" accept="image/*" className="sr-only" onChange={async (e) => { const file = e.target.files?.[0]; if (file) { try { save({ gcashQr: await toSmallPhoto(file, 600) }); } catch {} } }} />
+            </label>
+            <div className="min-w-[14rem] flex-1 space-y-3">
+              <Field label="Account name"><input key={p.gcashName} className={inputCls} defaultValue={p.gcashName ?? ""} onBlur={(e) => save({ gcashName: e.target.value.trim() })} /></Field>
+              <Field label="GCash number"><input key={p.gcashNumber} className={inputCls} inputMode="tel" defaultValue={p.gcashNumber ?? ""} onBlur={(e) => save({ gcashNumber: e.target.value.trim() })} /></Field>
+              {p.gcashQr && <button className="text-xs font-semibold text-danger" onClick={() => save({ gcashQr: undefined })}>Remove QR picture</button>}
+            </div>
+          </div>
+        </Card>
+      )}
     </div>
   );
 }
@@ -145,7 +195,7 @@ function SyncPanel() {
     <Card title="Device sync" hint="Keeps the cashier PC, phones and TV in step." action={<Chip tone={tone}><Wifi size={13} />{s.state === "online" ? "Connected" : s.state === "offline" ? "Offline" : s.state === "off" ? "This device only" : s.state === "locked" ? "Wrong or missing key" : "Connecting"}</Chip>}>
       {s.state === "off" && <p className="mb-3 text-sm text-amber">No online database is connected, so everything is saved only in this browser.</p>}
       <p className="mb-3 text-sm text-mute">{s.pending ? `${s.pending} changes are waiting to send. ` : "Everything is saved. "}{s.lastSync ? `Last sync ${new Date(s.lastSync).toLocaleTimeString("en-PH")}.` : ""}</p>
-      <Field label="Sync key (same as BB_SYNC_KEY on the server, blank if none)">
+      <Field label="Shop sync key (only needed once per device)">
         <div className="flex gap-2"><div className="relative flex-1"><KeyRound size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mute" /><input className={cx(inputCls, "pl-9")} type="password" value={k} onChange={(e) => setK(e.target.value)} /></div><Btn onClick={() => setSyncKey(k)}>Save</Btn></div>
       </Field>
     </Card>
@@ -163,16 +213,28 @@ function Rates() {
       </div>
       <div>
         <div className="mb-3 flex items-center justify-between"><h3 className="font-display font-extrabold">Tables</h3><Btn size="sm" onClick={() => actions.addTable()}><Plus size={15} className="mr-1 inline -mt-0.5" />Add table</Btn></div>
-        <div className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
-          {d.tables.map((t) => (
-            <div key={t.id} className="flex items-center gap-2 rounded-2xl border border-line bg-surface p-2.5">
-              <span className="num grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-surface2 font-display text-lg font-black">{t.number}</span>
-              <input key={t.name} className={cx(inputCls, "min-h-11 min-w-0 flex-1 py-1")} defaultValue={t.name} aria-label="Table name" onBlur={(e) => e.target.value.trim() && actions.patchTable(t.id, { name: e.target.value.trim() })} />
-              <select aria-label="Rate plan" className={cx(inputCls, "min-h-11 w-32 py-1")} value={t.ratePlanId} onChange={(e) => actions.setTablePlan(t.id, e.target.value)}>
-                {d.ratePlans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            </div>
-          ))}
+        <p className="mb-3 text-sm text-mute">Rename a table by typing in its box. The rate sets what that table costs per hour.</p>
+        <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+          {d.tables.map((t) => {
+            const plan = d.ratePlans.find((p) => p.id === t.ratePlanId);
+            return (
+              <div key={t.id} className="rounded-3xl border border-line bg-surface p-4">
+                <div className="flex items-center gap-3">
+                  <PoolBall n={t.number} className="h-12 w-12" />
+                  <label className="min-w-0 flex-1">
+                    <span className="mb-1 block text-[11px] font-bold uppercase tracking-[.14em] text-mute">Table name</span>
+                    <input key={t.name} className={cx(inputCls, "min-h-11 py-1.5 font-semibold")} defaultValue={t.name} onBlur={(e) => e.target.value.trim() && actions.patchTable(t.id, { name: e.target.value.trim() })} />
+                  </label>
+                </div>
+                <span className="mb-1.5 mt-3 block text-[11px] font-bold uppercase tracking-[.14em] text-mute">Rate{plan ? `, ${peso(plan.hourlyRate).replace(".00", "")} per hour` : ""}</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {d.ratePlans.map((p) => (
+                    <button key={p.id} onClick={() => actions.setTablePlan(t.id, p.id)} aria-pressed={t.ratePlanId === p.id} className={cx("min-h-10 rounded-xl border px-3.5 text-sm font-semibold transition", t.ratePlanId === p.id ? "border-amber bg-amber/10 text-amber" : "border-line text-mute hover:text-ink")}>{p.name}</button>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>
@@ -203,71 +265,6 @@ function RateCard({ p }: { p: RatePlan }) {
   );
 }
 
-function MenuSettings() {
-  const d = useDB();
-  const [q, setQ] = useState("");
-  const [cat, setCat] = useState("All");
-  const [edit, setEdit] = useState<MenuItem | null>(null);
-  const cats = useMemo(() => ["All", ...Array.from(new Set(d.menu.map((m) => m.category)))], [d.menu]);
-  const shown = d.menu.filter((m) => (cat === "All" || m.category === cat) && (!q || m.name.toLowerCase().includes(q.toLowerCase())));
-  return (
-    <div>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative"><Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mute" /><input className={cx(inputCls, "min-h-11 w-56 pl-9")} placeholder="Search menu" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        <div className="flex flex-1 flex-wrap gap-1.5">{cats.map((c) => <button key={c} onClick={() => setCat(c)} className={cx("min-h-10 rounded-full px-3.5 text-sm font-semibold transition", cat === c ? "bg-amber text-night" : "bg-surface text-mute hover:text-ink")}>{c}</button>)}</div>
-        <Btn v="primary" onClick={() => setEdit({ id: "m" + Date.now(), name: "", category: cat === "All" ? "Beer" : cat, price: 0, station: "bar", active: true })}><Plus size={16} className="mr-1.5 inline -mt-0.5" />Add item</Btn>
-      </div>
-      <div className="grid gap-2 md:grid-cols-2 2xl:grid-cols-3">
-        {shown.map((m) => (
-          <button key={m.id} onClick={() => setEdit(m)} className={cx("flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 text-left transition hover:border-amber", !m.active && "opacity-50")}>
-            <div className="min-w-0 flex-1">
-              <div className="truncate font-semibold">{m.name}</div>
-              <div className="mt-1 flex flex-wrap gap-1.5"><Chip>{m.category}</Chip>{m.station !== "none" && <Chip tone="slate">{m.station === "bar" ? "Bar" : "Kitchen"}</Chip>}{m.stock !== undefined && <Chip tone={m.stock === 0 ? "danger" : m.stock <= 10 ? "amber" : "ok"}>{m.stock === 0 ? "Out" : `${m.stock} left`}</Chip>}{!m.active && <Chip tone="danger">Hidden</Chip>}</div>
-            </div>
-            <span className="num font-display text-lg font-black text-amber">{peso(m.price).replace(".00", "")}</span>
-          </button>
-        ))}
-      </div>
-      {shown.length === 0 && <p className="py-10 text-center text-sm text-mute">No items match.</p>}
-      {edit && <Modal title={edit.name ? "Edit item" : "New item"} onClose={() => setEdit(null)}><MenuForm m={edit} cats={cats.filter((c) => c !== "All")} onDone={() => setEdit(null)} exists={d.menu.some((x) => x.id === edit.id)} /></Modal>}
-    </div>
-  );
-}
-
-function MenuForm({ m, cats, onDone, exists }: { m: MenuItem; cats: string[]; onDone: () => void; exists: boolean }) {
-  const [v, setV] = useState({ ...m, stockTxt: m.stock === undefined ? "" : String(m.stock), priceTxt: String(m.price) });
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-3">
-        <FoodArt item={v} className="h-24 w-24 shrink-0 rounded-2xl" />
-        <div className="space-y-2">
-          <label className="inline-flex min-h-11 cursor-pointer items-center rounded-xl bg-surface2 px-4 text-sm font-semibold hover:bg-line">
-            {v.photo ? "Change photo" : "Add a photo"}
-            <input type="file" accept="image/*" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { try { const photo = await toSmallPhoto(f); setV((x) => ({ ...x, photo })); } catch {} } }} />
-          </label>
-          {v.photo && <button type="button" className="block text-xs font-semibold text-danger" onClick={() => setV({ ...v, photo: undefined })}>Remove photo</button>}
-          <p className="text-xs text-mute">Shown on the table tablets. Without one, a drawing is used.</p>
-        </div>
-      </div>
-      <Field label="Name"><input autoFocus className={inputCls} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Category"><input list="cats" className={inputCls} value={v.category} onChange={(e) => setV({ ...v, category: e.target.value })} /><datalist id="cats">{cats.map((c) => <option key={c} value={c} />)}</datalist></Field>
-        <Field label="Price (peso)"><input className={inputCls} inputMode="decimal" value={v.priceTxt} onChange={(e) => setV({ ...v, priceTxt: e.target.value })} /></Field>
-        <Field label="Prepared at"><select className={inputCls} value={v.station} onChange={(e) => setV({ ...v, station: e.target.value as MenuItem["station"] })}><option value="bar">Bar</option><option value="kitchen">Kitchen</option><option value="none">Nowhere (rental)</option></select></Field>
-        <Field label="Stock (blank = not counted)"><input className={inputCls} inputMode="numeric" value={v.stockTxt} onChange={(e) => setV({ ...v, stockTxt: e.target.value })} /></Field>
-      </div>
-      <Toggle on={v.active} onChange={(a) => setV({ ...v, active: a })} label="Available on the menu" hint="Turn off to hide it without deleting." />
-      <div className="flex gap-2">
-        {exists && <Btn v="danger" onClick={() => { actions.deleteMenu(m.id); onDone(); }}>Delete</Btn>}
-        <Btn v="primary" className="flex-1" disabled={!v.name.trim()} onClick={() => {
-          actions.upsertMenu({ id: v.id, name: v.name.trim(), category: v.category.trim() || "Other", price: parseFloat(v.priceTxt) || 0, station: v.station, active: v.active, photo: v.photo, stock: v.stockTxt === "" ? undefined : parseInt(v.stockTxt) || 0 });
-          onDone();
-        }}>Save</Btn>
-      </div>
-    </div>
-  );
-}
-
 const ROLE_TONE: Record<Role, "amber" | "violet" | "slate" | "mute"> = { owner: "amber", manager: "violet", cashier: "slate", waiter: "mute", setter: "amber", kitchen: "violet" };
 const ROLE_HINT: Record<Role, string> = { owner: "Everything", manager: "Sales, settings, voids", cashier: "Tables, history, payments", waiter: "Tables only", setter: "Rack and call requests", kitchen: "Food and drink orders" };
 
@@ -281,32 +278,50 @@ function StaffSettings() {
         {d.staff.map((x) => (
           <button key={x.id} onClick={() => setEdit(x)} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3.5 text-left transition hover:border-amber">
             <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-amber font-display text-lg font-black text-night">{x.name.slice(0, 1).toUpperCase()}</span>
-            <div className="min-w-0 flex-1"><div className="truncate font-semibold">{x.name}</div><div className="text-xs text-mute">{ROLE_HINT[x.role]}</div></div>
+            <div className="min-w-0 flex-1"><div className="truncate font-semibold">{x.name}</div><div className="truncate text-xs text-mute">Signs in as <b className="text-ink/90">{usernameOf(x)}</b></div><div className="text-xs text-mute">{ROLE_HINT[x.role]}</div>{!x.passHash && <div className="mt-0.5 text-[11px] font-semibold text-ember">Password still the PIN</div>}</div>
             <Chip tone={ROLE_TONE[x.role]}>{x.role[0].toUpperCase() + x.role.slice(1)}</Chip>
           </button>
         ))}
       </div>
-      <p className="mt-4 max-w-xl text-sm text-mute">Owner and manager PINs approve voids and discounts. Change the starting PINs before the shop goes live.</p>
+      <p className="mt-4 max-w-xl text-sm text-mute">Everyone signs in with a username and password. Give each person a real password before the shop opens. Owner and manager PINs approve voids.</p>
       {edit && <Modal title={d.staff.some((s) => s.id === edit.id) ? "Edit staff" : "New staff"} onClose={() => setEdit(null)}><StaffForm x={edit} onDone={() => setEdit(null)} exists={d.staff.some((s) => s.id === edit.id)} /></Modal>}
     </div>
   );
 }
 
 function StaffForm({ x, onDone, exists }: { x: Staff; onDone: () => void; exists: boolean }) {
-  const [v, setV] = useState(x);
+  const d = useDB();
+  const [v, setV] = useState({ ...x, username: x.username ?? (x.name ? usernameOf(x) : "") });
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const save = () => {
+    const username = usernameOf({ name: v.name, username: v.username });
+    if (!v.name.trim()) return setError("Type the person's name.");
+    if (d.staff.some((s) => s.id !== v.id && usernameOf(s) === username)) return setError("Someone else already uses that username.");
+    if (password && password.length < MIN_PASSWORD) return setError(`The password needs at least ${MIN_PASSWORD} characters.`);
+    if (v.pin.length !== 4) return setError("The PIN needs 4 digits.");
+    if (d.staff.some((s) => s.id !== v.id && s.pin === v.pin)) return setError("Someone else already uses that PIN.");
+    actions.upsertStaff({ ...v, name: v.name.trim(), username, passHash: password ? hashPassword(v.id, password) : v.passHash });
+    onDone();
+  };
   return (
     <div className="space-y-3">
-      <Field label="Name"><input autoFocus className={inputCls} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
+      <Field label="Name"><input autoFocus className={inputCls} value={v.name} onChange={(e) => { setV({ ...v, name: e.target.value }); setError(""); }} /></Field>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Username"><input className={inputCls} autoCapitalize="none" spellCheck={false} placeholder={v.name ? usernameOf({ name: v.name }) : "e.g. mark"} value={v.username} onChange={(e) => { setV({ ...v, username: e.target.value.toLowerCase().replace(/\s+/g, "") }); setError(""); }} /></Field>
+        <Field label={exists ? "New password" : "Password"}><input className={inputCls} type="password" autoComplete="new-password" placeholder={v.passHash ? "Leave blank to keep" : "Until set, the PIN is used"} value={password} onChange={(e) => { setPassword(e.target.value); setError(""); }} /></Field>
+      </div>
       <div>
         <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-mute">Role</div>
         <div className="grid grid-cols-2 gap-2">{(["owner", "manager", "cashier", "waiter", "setter", "kitchen"] as Role[]).map((r) => (
           <button key={r} type="button" onClick={() => setV({ ...v, role: r })} className={cx("rounded-xl border p-2.5 text-left transition", v.role === r ? "border-amber bg-amber/10" : "border-line")}><div className="text-sm font-semibold capitalize">{r}</div><div className="text-[11px] text-mute">{ROLE_HINT[r]}</div></button>
         ))}</div>
       </div>
-      <Field label="4-digit PIN"><input className={cx(inputCls, "num tracking-[.4em]")} inputMode="numeric" maxLength={4} value={v.pin} onChange={(e) => setV({ ...v, pin: e.target.value.replace(/\D/g, "") })} /></Field>
+      <Field label="4-digit PIN (for approving voids)"><input className={cx(inputCls, "num tracking-[.4em]")} inputMode="numeric" maxLength={4} value={v.pin} onChange={(e) => { setV({ ...v, pin: e.target.value.replace(/\D/g, "") }); setError(""); }} /></Field>
+      <FieldError>{error}</FieldError>
       <div className="flex gap-2">
         {exists && <Btn v="danger" onClick={() => { actions.deleteStaff(x.id); onDone(); }}>Delete</Btn>}
-        <Btn v="primary" className="flex-1" disabled={!v.name.trim() || v.pin.length !== 4} onClick={() => { actions.upsertStaff(v); onDone(); }}>Save</Btn>
+        <Btn v="primary" className="flex-1" onClick={save}>Save</Btn>
       </div>
     </div>
   );

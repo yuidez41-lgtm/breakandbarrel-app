@@ -5,6 +5,7 @@ import type {
 } from "./types";
 import { seedDB } from "./seed";
 import { migrate } from "./migrate";
+import { passwordMatches, usernameOf } from "./password";
 import { callWait } from "./calls";
 import { fmtTime, liveItems, peso, playedMs, timeCharge } from "./billing";
 import { applyOps, diffDB, type Op } from "./sync";
@@ -99,8 +100,9 @@ export function useAuthId(): string | null {
     () => null
   );
 }
-export function loginPin(pin: string): Staff | null {
-  const s = load().staff.find((x) => x.pin === pin);
+export function loginUser(username: string, password: string): Staff | null {
+  const name = username.trim().toLowerCase().replace(/\s+/g, "");
+  const s = load().staff.find((x) => usernameOf(x) === name && passwordMatches(x, password));
   if (!s) return null;
   localStorage.setItem(AUTH_KEY, s.id);
   authEmit();
@@ -512,6 +514,9 @@ export const actions = {
   },
   deleteMenu(id: string) {
     mutate((d) => { d.menu = d.menu.filter((x) => x.id !== id); });
+  },
+  renameCategory(from: string, to: string) {
+    mutate((d) => { for (const m of d.menu) if (m.category === from) m.category = to; });
   },
   upsertStaff(s: Staff) {
     mutate((d) => {

@@ -7,6 +7,8 @@ import { fmtMins, fmtTime, peso, playedMs, timeCharge } from "@/lib/billing";
 import { nowMs } from "@/lib/clock";
 import type { Bill, DB, Session } from "@/lib/types";
 import { Card, Chip, cx, Empty, inputCls, PageHeader, Segmented, Stat } from "./ui";
+import { PoolBall } from "./Floor";
+import PoolTable from "./PoolTable";
 
 const DAY = 86400000;
 const sod = (t: number) => new Date(new Date(t).setHours(0, 0, 0, 0)).getTime();
@@ -102,21 +104,42 @@ export default function History() {
         </div>
       )}
 
-      {view === "tables" && (
-        <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3">
-          {byTable.filter((b) => tableId === "all" || b.t.id === tableId).map((b) => (
-            <button key={b.t.id} onClick={() => { setTableId(b.t.id); setView("sessions"); }} className="rounded-3xl border border-line bg-surface p-4 text-left transition hover:border-amber">
-              <div className="flex items-center justify-between"><span className="num font-display text-3xl font-black">{b.t.number}</span><Chip>{b.t.group}</Chip></div>
-              <div className="num mt-3 font-display text-2xl font-black text-amber">{peso(b.revenue)}</div>
-              <div className="mt-1 grid grid-cols-3 gap-2 text-xs text-mute">
-                <div><div className="num text-base font-bold text-ink">{b.sessions}</div>sessions</div>
-                <div><div className="num text-base font-bold text-ink">{Math.round((b.minutes / 60) * 10) / 10}</div>hours</div>
-                <div><div className="num text-base font-bold text-ink">{b.customers}</div>named</div>
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
+      {view === "tables" && (() => {
+        const list = byTable.filter((x) => tableId === "all" || x.t.id === tableId);
+        const money = byTable.reduce((sum, x) => sum + x.revenue, 0);
+        const best = Math.max(0, ...byTable.map((x) => x.revenue));
+        return (
+          <>
+            <p className="mt-4 text-sm text-mute">What each table earned in this period. Tap a table to see every game played on it.</p>
+            <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-4">
+              {list.map((x) => {
+                const share = money ? Math.round((x.revenue / money) * 100) : 0;
+                const top = best > 0 && x.revenue === best;
+                return (
+                  <button key={x.t.id} onClick={() => { setTableId(x.t.id); setView("sessions"); }} className={cx("rounded-3xl border bg-surface p-4 text-left transition hover:border-amber", top ? "border-amber/60 glow" : "border-line", !x.sessions && "opacity-70")}>
+                    <div className="flex items-center gap-3">
+                      <PoolBall n={x.t.number} className="h-11 w-11" />
+                      <span className="min-w-0 flex-1 font-display text-lg font-black">{x.t.name}</span>
+                      {top && <Chip tone="amber">Top earner</Chip>}
+                      {!x.sessions && <Chip>Not used</Chip>}
+                    </div>
+                    <PoolTable n={x.t.number} state={x.sessions ? "playing" : "available"} className="mx-auto my-3 h-24 w-full" />
+                    <div className="text-xs font-bold text-mute">Money earned</div>
+                    <div className="num font-display text-2xl font-black text-amber">{peso(x.revenue)}</div>
+                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-night"><div className="h-full rounded-full bg-amber" style={{ width: `${share}%` }} /></div>
+                    <div className="mt-1 text-xs text-mute">{share}% of all table sales</div>
+                    <dl className="mt-3 space-y-1.5 border-t border-line pt-3 text-sm">
+                      <div className="flex justify-between"><dt className="text-mute">Games played</dt><dd className="num font-bold">{x.sessions}</dd></div>
+                      <div className="flex justify-between"><dt className="text-mute">Time in use</dt><dd className="num font-bold">{x.minutes ? fmtMins(x.minutes) : "None"}</dd></div>
+                      <div className="flex justify-between"><dt className="text-mute">Average game</dt><dd className="num font-bold">{x.sessions ? fmtMins(Math.round(x.minutes / x.sessions)) : "None"}</dd></div>
+                    </dl>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        );
+      })()}
 
       {view === "customers" && (
         <Card className="mt-4" title="Customers" hint="Guests whose name was entered when the table started. Use the same spelling to group visits.">

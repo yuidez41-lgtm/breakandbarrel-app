@@ -12,7 +12,9 @@ export interface Staff {
   id: string;
   name: string;
   role: Role;
-  pin: string;
+  pin: string; // quick manager approvals; also the password until one is set
+  username?: string;
+  passHash?: string;
 }
 
 export interface RatePlan {
@@ -101,6 +103,7 @@ export interface MenuItem {
   stock?: number; // undefined = untracked
   active: boolean;
   photo?: string; // small picture as a data URL
+  soldOut?: boolean;
 }
 
 export type PayMethod = "cash" | "gcash" | "card";
@@ -184,7 +187,17 @@ export interface AuditLog {
   detail?: string;
 }
 
+export interface PaymentOptions {
+  gcash: boolean;
+  card: boolean;
+  cards: string[]; // card brands taken
+  gcashName?: string;
+  gcashNumber?: string;
+  gcashQr?: string; // the shop's own GCash QR, as a picture
+}
+
 export interface Settings {
+  payments?: PaymentOptions;
   businessName: string;
   address: string;
   phone: string;

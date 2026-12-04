@@ -150,7 +150,7 @@ export default function OrderPanel({ target, compact }: { target: Target; compac
         )}
         <div className={cx("grid gap-2.5", compact ? "grid-cols-2" : "grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]")}>
           {shown.map((m) => {
-            const out = m.stock !== undefined && m.stock <= 0;
+            const out = !!m.soldOut || (m.stock !== undefined && m.stock <= 0);
             const n = inCart(m.id);
             const low = m.stock !== undefined && m.stock > 0 && m.stock <= 10;
             return (

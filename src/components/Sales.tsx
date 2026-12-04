@@ -17,7 +17,7 @@ export default function Sales() {
   const [view, setView] = useState<(typeof VIEWS)[number]["id"]>("today");
   return (
     <div>
-      <div className="mb-5 flex gap-2 overflow-x-auto border-b border-line">
+      <div className="mb-5 flex gap-2 overflow-x-auto overflow-y-hidden border-b border-line [scrollbar-width:none]">
         {VIEWS.map((v) => (
           <button key={v.id} onClick={() => setView(v.id)} className={cx("-mb-px flex min-h-12 shrink-0 items-center gap-2 border-b-2 px-3 text-sm font-semibold transition", view === v.id ? "border-amber text-amber" : "border-transparent text-mute hover:text-ink")}>
             <v.Icon size={17} />{v.label}

@@ -5,7 +5,8 @@ import { Maximize2, Minimize2, Users, CalendarClock, Hourglass } from "lucide-re
 import { useDB } from "@/lib/store";
 import { fmtDur, fmtMins, fmtTime, playedMs, prepaidLeftMs, overtime, type TableState } from "@/lib/billing";
 import { cx, useNow } from "@/components/ui";
-import { MiniTable, STATE_META, tableView } from "@/components/Floor";
+import { PoolBall, STATE_META, tableView } from "@/components/Floor";
+import PoolTable from "@/components/PoolTable";
 import { Logo } from "@/components/Logo";
 import { SyncBadge } from "@/components/SyncRunner";
 
@@ -68,7 +69,7 @@ export default function TV() {
   const fmt12 = (h: string) => { const [hh, mm] = h.split(":").map(Number); return `${hh % 12 || 12}:${String(mm).padStart(2, "0")} ${hh < 12 ? "AM" : "PM"}`; };
 
   return (
-    <main className={cx("flex min-h-dvh flex-col bg-[radial-gradient(ellipse_at_top,rgba(245,165,36,.10),transparent_55%)] bg-night p-[clamp(1rem,1.6vw,2.5rem)] lg:h-dvh lg:overflow-hidden", idle && "cursor-none")}>
+    <main className={cx("flex min-h-dvh flex-col overflow-x-hidden bg-[radial-gradient(ellipse_at_top,rgba(245,165,36,.10),transparent_55%)] bg-night p-[clamp(1rem,1.6vw,2.5rem)] lg:h-dvh lg:overflow-hidden", idle && "cursor-none")}>
       <header className="flex flex-wrap items-center justify-between gap-4">
         <Logo className="h-[clamp(3rem,6vw,7rem)]" />
         <div className="flex items-center gap-[clamp(1rem,2vw,3rem)]">
@@ -84,7 +85,7 @@ export default function TV() {
         </div>
       </header>
 
-      <div className="mt-[clamp(.75rem,1.4vw,2rem)] grid flex-1 auto-rows-fr gap-[clamp(.6rem,1.1vw,1.5rem)] [grid-template-columns:repeat(auto-fit,minmax(clamp(200px,17vw,420px),1fr))]">
+      <div className="mt-[clamp(.5rem,1.2vh,1.5rem)] grid min-h-0 flex-1 auto-rows-[minmax(15rem,1fr)] grid-cols-2 gap-[clamp(.5rem,.9vw,1.25rem)] md:grid-cols-3 lg:grid-cols-5 lg:auto-rows-fr">
         {views.map(({ t, s, state }) => {
           const meta = STATE_META[state];
           const left = s && s.mode === "prepaid" && s.status === "active" ? prepaidLeftMs(s, now) : 0;
@@ -92,34 +93,32 @@ export default function TV() {
           const prepaidLive = !!s && s.mode === "prepaid" && state !== "checkout" && left >= 0;
           const big = !s ? null : prepaidLive ? fmtDur(left) : ot ? "+" + fmtDur(ot.ms) : fmtDur(playedMs(s, now));
           const cap = !s ? "" : prepaidLive ? "time left" : ot ? "overtime" : state === "checkout" ? "finished" : "playing";
+          const label = state === "playing" || state === "prepaid" ? "In play" : meta.label;
+          const word = s ? big! : state === "available" ? "FREE" : state === "reserved" ? "Reserved" : "Closed";
+          const note = s
+            ? `${cap}${s.mode === "prepaid" && state !== "checkout" ? ` · ${fmtMins(s.prepaidMins)} block` : ""} · from ${fmtTime(s.startedAt)}`
+            : state === "available" ? "Ready for the next game" : state === "reserved" && t.reservedFor ? fmt12(t.reservedFor.time) : "Not available";
           return (
-            <section key={t.id} className={cx("relative flex min-h-0 flex-col overflow-hidden rounded-[clamp(1rem,1.6vw,2.25rem)] border-2 transition-colors", GLOW[state])}>
-              <div className="px-[6%] pt-[5%]"><MiniTable n={t.number} state={state} big /></div>
-              <div className="flex flex-1 flex-col justify-between px-[7%] pb-[6%] pt-[3%]">
-                <span className={cx("inline-flex w-fit items-center gap-2 rounded-full px-[.9em] py-[.35em] text-[clamp(.8rem,1.15vw,1.5rem)] font-bold", meta.chip)}>
-                  <meta.Icon size={18} strokeWidth={2.5} />{state === "playing" ? "In play" : state === "prepaid" ? "In play" : meta.label}
-                </span>
-                {s ? (
-                  <div>
-                    <div className={cx("num font-display font-black leading-none tracking-tight text-[clamp(1.9rem,3.6vw,5rem)]", state === "overtime" && "text-danger", state === "ending" && "text-ember", state === "paused" && "text-slate")}>{big}</div>
-                    <div className="mt-[.4em] text-[clamp(.8rem,1.1vw,1.4rem)] text-mute">
-                      {cap}{s.mode === "prepaid" && state !== "checkout" ? ` · ${fmtMins(s.prepaidMins)} block` : ""}
-                    </div>
-                    <div className="mt-[.2em] text-[clamp(.7rem,.95vw,1.2rem)] text-mute">Started {fmtTime(s.startedAt)}</div>
+            <section key={t.id} className={cx("relative min-h-0 min-w-0 overflow-hidden rounded-[clamp(.9rem,1.4vw,2rem)] border-2 transition-colors [container-type:size]", GLOW[state])}>
+              <div className="flex h-full flex-col gap-[2cqh] p-[4cqmin]">
+                <div className="flex items-center justify-between gap-[2cqw]">
+                  <PoolBall n={t.number} className="h-[min(15cqw,15cqh)] w-[min(15cqw,15cqh)]" />
+                  <span className={cx("inline-flex min-w-0 items-center gap-[.4em] rounded-full px-[.8em] py-[.3em] text-[length:min(6.5cqw,6cqh)] font-bold", meta.chip)}>
+                    <meta.Icon className="h-[1.1em] w-[1.1em] shrink-0" strokeWidth={2.5} /><span className="truncate">{label}</span>
+                  </span>
+                </div>
+                <div className="relative min-h-0 flex-1">
+                  <PoolTable n={t.number} state={state} className="absolute inset-0 h-full w-full" />
+                </div>
+                <div className="text-center">
+                  <div
+                    className={cx("num whitespace-nowrap font-display font-black leading-none tracking-tight", state === "overtime" ? "text-danger" : state === "ending" ? "text-ember" : state === "paused" ? "text-slate" : state === "available" ? "text-ok" : state === "reserved" ? "text-violet" : "")}
+                    style={{ fontSize: `min(${(word.length > 8 ? 12.5 : 14)}cqw, 17cqh)` }}
+                  >
+                    {word}
                   </div>
-                ) : state === "available" ? (
-                  <div>
-                    <div className="font-display text-[clamp(1.6rem,3vw,4rem)] font-black leading-none text-ok">Free</div>
-                    <div className="mt-[.4em] text-[clamp(.8rem,1.1vw,1.4rem)] text-mute">Ready for the next game</div>
-                  </div>
-                ) : state === "reserved" ? (
-                  <div>
-                    <div className="font-display text-[clamp(1.2rem,2vw,2.75rem)] font-black leading-tight text-violet">Reserved</div>
-                    <div className="mt-[.3em] text-[clamp(.8rem,1.1vw,1.4rem)] text-mute">{t.reservedFor ? fmt12(t.reservedFor.time) : ""}</div>
-                  </div>
-                ) : (
-                  <div className="text-[clamp(.9rem,1.3vw,1.7rem)] text-mute">Not available</div>
-                )}
+                  <div className="mt-[1cqh] truncate text-[length:min(5.8cqw,5.5cqh)] text-mute">{note}</div>
+                </div>
               </div>
             </section>
           );

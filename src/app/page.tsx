@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { BarChart3, ChefHat, CalendarDays, History as HistoryIcon, LogOut, Settings as Cog, TabletSmartphone, Tv, UtensilsCrossed, Vault, type LucideIcon } from "lucide-react";
-import { dayKey, loginPin, logout, useDB } from "@/lib/store";
+import { dayKey, logout, useDB } from "@/lib/store";
+import Login from "@/components/Login";
 import { useUser } from "@/lib/useUser";
-import { beep, cx, PinPad, Toast, useNow } from "@/components/ui";
-import { Ball, Logo, LogoMark, LogoNeon } from "@/components/Logo";
+import { beep, cx, Toast, useNow } from "@/components/ui";
+import { Ball, Logo, LogoMark } from "@/components/Logo";
 import Floor from "@/components/Floor";
 import SetterBoard from "@/components/SetterBoard";
 import StationBoard from "@/components/StationBoard";
@@ -76,24 +77,12 @@ export default function Home() {
   const d = useDB();
   const now = useNow(15000);
   const [page, setPage] = useState("floor");
-  const [err, setErr] = useState("");
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   const orderAlert = useTabletAlert(!!user);
 
   if (!ready) return <main className="min-h-dvh bg-night" />;
-  if (!user) {
-    return (
-      <main className="grid min-h-dvh place-items-center bg-[radial-gradient(ellipse_at_top,rgba(245,165,36,.16),transparent_55%),radial-gradient(ellipse_at_bottom,rgba(232,100,27,.08),transparent_50%)] p-6">
-        <div className="w-full max-w-md">
-          <div className="mb-6"><LogoNeon className="shadow-[0_0_60px_rgba(245,165,36,.25)]" /></div>
-          <div className="rounded-3xl border border-line bg-surface/80 p-6 backdrop-blur">
-            <PinPad label="Enter your 4-digit PIN" error={err} onSubmit={(p) => { setPage("floor"); setErr(loginPin(p) ? "" : "Wrong PIN"); }} />
-          </div>
-        </div>
-      </main>
-    );
-  }
+  if (!user) return <Login onDone={() => setPage("floor")} />;
 
   const nav = NAV.filter((n) => n.show !== false && n.roles.includes(user.role));
   const cur = nav.find((n) => n.id === page) ? page : nav[0]?.id ?? "floor";

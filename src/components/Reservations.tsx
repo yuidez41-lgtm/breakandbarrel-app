@@ -6,12 +6,7 @@ import { peso } from "@/lib/billing";
 import type { Reservation } from "@/lib/types";
 import { Btn, Card, Chip, cx, Empty, Field, inputCls, Modal, PageHeader, Segmented, Stat, useNow } from "./ui";
 import TableSheet from "./TableSheet";
-
-const fmt12 = (hhmm: string) => {
-  const [h, m] = hhmm.split(":").map(Number);
-  if (Number.isNaN(h)) return hhmm;
-  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
-};
+import { DatePicker, TimePicker, FieldError, fmt12 } from "./pickers";
 
 const DAY = 86_400_000;
 const TIMES = ["14:00", "16:00", "18:00", "19:00", "20:00", "21:00"];
@@ -27,6 +22,7 @@ export default function Reservations() {
   const [time, setTime] = useState("");
   const [date, setDate] = useState(""); // blank = today
   const [party, setParty] = useState(4);
+  const [errors, setErrors] = useState<{ name?: string; time?: string }>({});
   const [tableId, setTableId] = useState("");
   const [seating, setSeating] = useState<Reservation | null>(null);
   const [sheet, setSheet] = useState<{ tableId: string; name: string } | null>(null);
@@ -68,36 +64,47 @@ export default function Reservations() {
 
       <div className="grid gap-4 lg:grid-cols-[22rem_1fr]">
         <Card title="Add to the list">
-          <form className="space-y-3" onSubmit={(e) => {
+          <form noValidate className="space-y-3" onSubmit={(e) => {
             e.preventDefault();
+            const found = { name: name.trim() ? undefined : "Type the guest's name.", time: kind === "book" && !time ? "Choose what time they are coming." : undefined };
+            setErrors(found);
+            if (found.name || found.time) return;
             actions.addReservation(name.trim(), phone.trim(), time, party, kind === "wait" ? undefined : tableId || undefined, kind === "wait", kind === "wait" ? undefined : day);
             setName(""); setPhone(""); setTime(""); setTableId(""); setDate("");
           }}>
             <Segmented value={kind} onChange={setKind} options={[{ id: "book", label: "Reservation" }, { id: "wait", label: "Waitlist" }]} />
-            <Field label="Name"><input required className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Guest name" /></Field>
+            <div>
+              <Field label="Name"><input className={cx(inputCls, errors.name && "!border-danger")} value={name} onChange={(e) => { setName(e.target.value); setErrors((x) => ({ ...x, name: undefined })); }} placeholder="Guest name" /></Field>
+              <FieldError>{errors.name}</FieldError>
+            </div>
             <div className="grid grid-cols-2 gap-2">
               <Field label="Phone"><input className={inputCls} inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="09xx" /></Field>
               <Field label="Guests">
                 <div className="flex items-center gap-1">
                   <button type="button" aria-label="Fewer" className="grid h-12 w-11 place-items-center rounded-xl bg-surface2 text-lg font-bold" onClick={() => setParty((p) => Math.max(1, p - 1))}>-</button>
-                  <input className={cx(inputCls, "num px-1 text-center font-bold")} type="number" min={1} value={party} onChange={(e) => setParty(Math.max(1, +e.target.value || 1))} />
+                  <input className={cx(inputCls, "num px-1 text-center font-bold")} inputMode="numeric" value={party} onChange={(e) => setParty(Math.max(1, parseInt(e.target.value) || 1))} />
                   <button type="button" aria-label="More" className="grid h-12 w-11 place-items-center rounded-xl bg-surface2 text-lg font-bold" onClick={() => setParty((p) => p + 1)}>+</button>
                 </div>
               </Field>
             </div>
             {kind === "book" && (
               <>
-                <Field label="Day">
-                  <div className="grid grid-cols-[1fr_1fr_1.4fr] gap-1.5">
-                    {([[today, "Today"], [dayKey(now + DAY), "Tomorrow"]] as const).map(([key, label]) => (
-                      <button key={label} type="button" onClick={() => setDate(key)} className={cx("min-h-12 rounded-xl border text-sm font-bold transition", day === key ? "border-amber bg-amber/10 text-amber" : "border-line text-mute hover:text-ink")}>{label}</button>
+                <div>
+                  <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-mute">Day</span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {([[today, "Today"], [dayKey(now + DAY), "Tomorrow"]] as const).map(([k, label]) => (
+                      <button key={label} type="button" onClick={() => setDate(k)} className={cx("min-h-12 rounded-xl border text-sm font-bold transition", day === k ? "border-amber bg-amber/10 text-amber" : "border-line text-mute hover:text-ink")}>{label}</button>
                     ))}
-                    <input aria-label="Other day" className={cx(inputCls, "px-2 text-sm")} type="date" min={today} value={day} onChange={(e) => setDate(e.target.value)} />
                   </div>
-                </Field>
-                <Field label="Time"><input required className={inputCls} type="time" value={time} onChange={(e) => setTime(e.target.value)} /></Field>
+                  <div className="mt-1.5"><DatePicker value={day} min={today} onChange={setDate} /></div>
+                </div>
+                <div>
+                  <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-mute">Time</span>
+                  <TimePicker value={time} invalid={!!errors.time} onChange={(v) => { setTime(v); setErrors((x) => ({ ...x, time: undefined })); }} />
+                  <FieldError>{errors.time}</FieldError>
+                </div>
                 <div className="grid grid-cols-3 gap-1.5">
-                  {TIMES.map((x) => <button key={x} type="button" onClick={() => setTime(x)} className={cx("num min-h-10 rounded-lg border text-sm font-bold transition", time === x ? "border-amber bg-amber text-night" : "border-line hover:border-mute")}>{fmt12(x)}</button>)}
+                  {TIMES.map((x) => <button key={x} type="button" onClick={() => { setTime(x); setErrors((v) => ({ ...v, time: undefined })); }} className={cx("num min-h-10 rounded-lg border text-sm font-bold transition", time === x ? "border-amber bg-amber text-night" : "border-line hover:border-mute")}>{fmt12(x)}</button>)}
                 </div>
                 <Field label="Table">
                   <div className="grid grid-cols-5 gap-1.5">

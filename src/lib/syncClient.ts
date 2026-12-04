@@ -141,6 +141,11 @@ export function startSync() {
   if (started || typeof window === "undefined") return;
   started = true;
   if (process.env.NEXT_PUBLIC_LOCAL_ONLY) { setStatus({ state: "off", pending: 0 }); return; } // data stays in this browser
+  const pair = window.location.hash.match(/^#key=(.+)$/);
+  if (pair) {
+    try { localStorage.setItem(KEY, decodeURIComponent(pair[1])); } catch {}
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  }
   try { outbox = JSON.parse(localStorage.getItem(OUTBOX) ?? "[]"); } catch { outbox = []; }
   setStatus({ pending: outbox.length });
   setOpsHandler((ops) => { outbox.push(...ops); persist(); touch(); void flush(); });
