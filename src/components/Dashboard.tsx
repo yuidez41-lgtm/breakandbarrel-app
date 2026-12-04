@@ -95,9 +95,9 @@ export default function Dashboard() {
   })();
 
   const kpi = (label: string, value: string, hint: React.ReactNode, Icon: typeof Wallet, accent = false) => (
-    <div className={cx("rounded-2xl border bg-surface p-4", accent ? "border-amber/40 glow" : "border-line")}>
-      <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-mute">{label}<Icon size={16} className={accent ? "text-amber" : ""} /></div>
-      <div className={cx("num mt-2 font-display text-3xl font-black tracking-tight", accent && "text-amber")}>{value}</div>
+    <div className={cx("min-w-0 rounded-2xl border bg-surface p-3 sm:p-4", accent ? "border-amber/40 sm:glow" : "border-line")}>
+      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-mute sm:text-xs">{label}<Icon size={16} className={cx("max-sm:hidden", accent && "text-amber")} /></div>
+      <div className={cx("num mt-1 truncate font-display text-xl font-black tracking-tight sm:mt-2 sm:text-3xl", accent && "text-amber")}>{value}</div>
       <div className="mt-1 text-xs text-mute">{hint}</div>
     </div>
   );
@@ -155,7 +155,7 @@ export default function Dashboard() {
               );
             })}
           </svg>
-          {sales === 0 && <p className="-mt-2 text-center text-sm text-mute">No sales in this period yet.</p>}
+          {sales === 0 && <p className="mt-2 text-center text-sm text-mute">No sales in this period yet.</p>}
         </section>
 
         <section className="rounded-2xl border border-line bg-surface p-4">

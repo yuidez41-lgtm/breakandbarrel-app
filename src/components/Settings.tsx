@@ -38,9 +38,9 @@ export default function Settings() {
     <div>
       <PageHeader title="Settings" sub="Set up the shop once. Changes apply to every device." />
       <div className="grid gap-5 lg:grid-cols-[14rem_1fr]">
-        <nav className="flex gap-1.5 overflow-x-auto lg:flex-col lg:overflow-visible">
+        <nav className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap lg:flex-col lg:flex-nowrap">
           {tabs.map((t) => (
-            <button key={t.id} onClick={() => setTab(t.id)} className={cx("flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-3.5 text-left text-sm font-semibold transition", tab === t.id ? "bg-amber/12 text-amber" : "text-mute hover:bg-surface hover:text-ink")}>
+            <button key={t.id} onClick={() => setTab(t.id)} className={cx("flex min-h-11 shrink-0 items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold transition sm:gap-3 sm:px-3.5", tab === t.id ? "bg-amber/12 text-amber" : "text-mute hover:bg-surface hover:text-ink max-sm:bg-surface")}>
               <t.Icon size={18} />{t.label}
             </button>
           ))}

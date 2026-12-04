@@ -92,11 +92,11 @@ export default function History() {
 
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <Segmented value={view} onChange={setView} options={[{ id: "sessions", label: "Sessions" }, { id: "tables", label: "By table" }, { id: "customers", label: "Customers" }]} />
-        <div className="relative"><Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mute" /><input className={cx(inputCls, "min-h-10 w-52 py-1 pl-9")} placeholder="Search customer name" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <div className="relative max-sm:w-full"><Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mute" /><input className={cx(inputCls, "min-h-10 w-52 py-1 pl-9 max-sm:w-full")} placeholder="Search customer name" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       </div>
 
       {view !== "customers" && (
-        <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1">
+        <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1 max-sm:[scrollbar-width:none]">
           <button onClick={() => setTableId("all")} className={cx("min-h-10 shrink-0 rounded-full px-4 text-sm font-semibold transition", tableId === "all" ? "bg-amber text-night" : "bg-surface text-mute hover:text-ink")}>All tables</button>
           {d.tables.map((t) => (
             <button key={t.id} onClick={() => setTableId(t.id)} className={cx("num min-h-10 min-w-10 shrink-0 rounded-full px-3 text-sm font-bold transition", tableId === t.id ? "bg-amber text-night" : "bg-surface text-mute hover:text-ink")}>{t.number}</button>
@@ -170,18 +170,18 @@ export default function History() {
                 return (
                   <li key={r.s.id}>
                     {head && <div className="mb-1 mt-4 text-[11px] font-bold uppercase tracking-[.14em] text-mute first:mt-0">{head}</div>}
-                    <button onClick={() => setOpen(isOpen ? null : r.s.id)} className="flex w-full items-center gap-3 rounded-2xl py-2.5 text-left transition hover:bg-surface2/50">
-                      <span className="num grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-surface2 font-display text-lg font-black">{r.tableNo}</span>
+                    <button onClick={() => setOpen(isOpen ? null : r.s.id)} className="flex w-full items-center gap-2.5 rounded-2xl py-2.5 text-left transition hover:bg-surface2/50 sm:gap-3">
+                      <span className="num grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-surface2 font-display font-black sm:h-11 sm:w-11 sm:text-lg">{r.tableNo}</span>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2"><span className="truncate font-semibold">{r.s.customer.trim() || "Walk-in guest"}</span>{r.live && <Chip tone="amber">In progress</Chip>}</div>
-                        <div className="text-xs text-mute">{fmtTime(r.s.startedAt)} to {r.s.endedAt ? fmtTime(r.s.endedAt) : "now"} · {fmtMins(r.minutes)}</div>
+                        <div className="flex items-center gap-2"><span className="truncate font-semibold">{r.s.customer.trim() || "Walk-in guest"}</span>{r.live && <span className="max-sm:hidden"><Chip tone="amber">In progress</Chip></span>}</div>
+                        <div className="truncate text-xs text-mute">{r.live && <b className="text-amber sm:hidden">Now · </b>}{fmtTime(r.s.startedAt)} to {r.s.endedAt ? fmtTime(r.s.endedAt) : "now"}<span className="max-sm:hidden"> · {fmtMins(r.minutes)}</span></div>
                       </div>
                       <span className="hidden items-center gap-1 text-xs text-mute sm:flex">{r.s.mode === "prepaid" ? <><Hourglass size={14} />Prepaid {fmtMins(r.s.prepaidMins)}</> : <><Inf size={14} />Open time</>}</span>
-                      <span className="num w-24 text-right font-display text-lg font-black text-amber">{peso(r.total)}</span>
-                      <ChevronDown size={18} className={cx("text-mute transition", isOpen && "rotate-180")} />
+                      <span className="num shrink-0 text-right font-display font-black text-amber sm:w-24 sm:text-lg">{peso(r.total).replace(".00", "")}</span>
+                      <ChevronDown size={18} className={cx("shrink-0 text-mute transition", isOpen && "rotate-180")} />
                     </button>
                     {isOpen && (
-                      <div className="mb-2 ml-14 rounded-2xl bg-night p-4 text-sm">
+                      <div className="mb-2 rounded-2xl bg-night p-3 text-sm sm:ml-14 sm:p-4">
                         <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
                           <div className="flex justify-between"><span className="text-mute">Table</span><span>{r.table} ({d.tables.find((t) => t.id === r.s.tableId)?.group})</span></div>
                           <div className="flex justify-between"><span className="text-mute">Rate</span><span className="num">{peso(r.s.plan.hourlyRate).replace(".00", "")}/hr, {r.s.plan.name}</span></div>

@@ -76,23 +76,23 @@ export default function Orders() {
     <div>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl font-black tracking-tight">Orders</h1>
-          <p className="text-sm text-mute">Food and drinks for tables and walk-in guests, and the bar and kitchen queue.</p>
+          <h1 className="font-display text-2xl font-black tracking-tight sm:text-3xl">Orders</h1>
+          <p className="text-sm text-mute max-sm:hidden">Food and drinks for tables and walk-in guests, and the bar and kitchen queue.</p>
         </div>
         <Btn v="primary" onClick={() => setNewOpen(true)}><Plus size={16} className="mr-1.5 inline -mt-0.5" />New walk-in order</Btn>
       </div>
 
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 gap-3 max-sm:hidden lg:grid-cols-4">
         <Stat label="Guests ordering" value={String(srcs.filter((x) => x.items.length).length)} Icon={Users} />
         <Stat label="Being prepared" value={String(srcs.flatMap((x) => x.items).filter((i) => i.station !== "none" && i.status === "preparing").reduce((a, i) => a + i.qty, 0))} Icon={Flame} />
         <Stat label="Ready to serve" value={String(srcs.flatMap((x) => x.items).filter((i) => i.station !== "none" && i.status === "ready").reduce((a, i) => a + i.qty, 0))} Icon={CircleCheck} />
         <Stat label="Not yet paid" value={peso(srcs.reduce((a, x) => a + x.total, 0))} Icon={Wallet} accent />
       </div>
 
-      <div className="mb-5 inline-flex max-w-full overflow-x-auto rounded-2xl bg-surface p-1">
-        {([["guests", "Guest orders", Users, srcs.length], ["queue", "Bar and kitchen queue", ChefHat, queueCount]] as const).map(([id, label, Ic, n]) => (
-          <button key={id} onClick={() => setView(id)} className={cx("flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold transition", view === id ? "bg-amber text-night" : "text-mute hover:text-ink")}>
-            <Ic size={17} />{label}
+      <div className="mb-4 grid grid-cols-2 rounded-2xl bg-surface p-1 sm:mb-5 sm:inline-flex">
+        {([["guests", "Guest orders", "Guests", Users, srcs.length], ["queue", "Bar and kitchen queue", "Kitchen", ChefHat, queueCount]] as const).map(([id, label, short, Ic, n]) => (
+          <button key={id} onClick={() => setView(id)} className={cx("flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition", view === id ? "bg-amber text-night" : "text-mute hover:text-ink")}>
+            <Ic size={17} className="max-sm:hidden" /><span className="sm:hidden">{short}</span><span className="max-sm:hidden">{label}</span>
             <span className={cx("num rounded-full px-2 py-0.5 text-xs", view === id ? "bg-night/20" : "bg-surface2")}>{n}</span>
           </button>
         ))}

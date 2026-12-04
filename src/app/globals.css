@@ -48,3 +48,8 @@ input, select, textarea { color-scheme: dark; }
 *::-webkit-scrollbar { width: 8px; height: 8px; }
 *::-webkit-scrollbar-thumb { background: #3a3a42; border-radius: 8px; }
 *::-webkit-scrollbar-track { background: transparent; }
+
+/* calmer type on phones: everything sized in rem shrinks a little */
+@media (max-width: 639px) {
+  html { font-size: 15px; }
+}

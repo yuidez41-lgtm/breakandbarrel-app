@@ -146,14 +146,55 @@ export function TableCard({ d, t, now, onOpen }: { d: DB; t: TableDef; now: numb
   );
 }
 
+/** One table as a single line, for phones: who, how long, how much. */
+export function TableRow({ d, t, now, onOpen }: { d: DB; t: TableDef; now: number; onOpen: () => void }) {
+  const { s, state } = tableView(d, t, now);
+  const meta = STATE_META[state];
+  const waiting = !s ? d.tabs.find((x) => x.tableId === t.id && x.status === "open") : undefined;
+  const orders = s ? ordersFor(d, { sessionId: s.id }) : waiting ? ordersFor(d, { tabId: waiting.id }) : [];
+  const live = orders.flatMap((o) => o.items.filter((i) => !i.voided));
+  const ready = live.filter((i) => i.status === "ready").reduce((a, i) => a + i.qty, 0);
+  const call = openCalls([t])[0];
+  const prepaid = !!s && s.mode === "prepaid" && state !== "checkout";
+  const left = s && prepaid ? prepaidLeftMs(s, now) : 0;
+  const ot = s ? overtime(s, now) : null;
+  const clock = !s ? "" : prepaid && left >= 0 ? fmtDur(left) : ot ? "+" + fmtDur(ot.ms) : fmtDur(playedMs(s, now));
+  const total = s ? computeCharges(d, { sessionId: s.id }, now).subtotal : waiting ? computeCharges(d, { tabId: waiting.id }, now).subtotal : 0;
+  const plan = d.ratePlans.find((p) => p.id === t.ratePlanId);
+  const tone: Partial<Record<TableState, string>> = { playing: "text-ok", prepaid: "text-ok", ending: "text-ember", overtime: "text-danger", checkout: "text-gold", paused: "text-slate", reserved: "text-violet" };
+  const note = call ? CALL_LABEL[call.kind] : ready ? `${ready} ready to serve` : "";
+  return (
+    <button onClick={onOpen} className={cx("flex w-full items-center gap-3 rounded-2xl border bg-surface px-3 py-3 text-left active:bg-surface2", state === "overtime" ? "border-danger/60" : state === "ending" ? "border-ember/60" : state === "checkout" ? "border-gold/60" : "border-line")}>
+      <PoolBall n={t.number} className="h-11 w-11" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-bold">{s?.customer || t.name}</span>
+        <span className={cx("block truncate text-xs", tone[state] ?? "text-mute")}>
+          {s ? meta.label : state === "available" ? (plan ? `${peso(plan.hourlyRate).replace(".00", "")} per hour` : "Free") : meta.label}
+          {note && <b className="text-amber"> · {note}</b>}
+        </span>
+      </span>
+      {s ? (
+        <span className="shrink-0 text-right">
+          <span className={cx("num block font-display text-lg font-black leading-tight", state === "overtime" && "text-danger", state === "ending" && "text-ember", state === "paused" && "text-slate")}>{clock}</span>
+          <span className="num block text-sm font-bold text-amber">{total === 0 && s.prepaidPaid > 0 ? <span className="text-ok">Paid</span> : peso(total).replace(".00", "")}</span>
+        </span>
+      ) : waiting ? (
+        <span className="num shrink-0 text-sm font-black text-amber">{peso(total).replace(".00", "")}</span>
+      ) : state === "closed" ? null : (
+        <span className="shrink-0 rounded-xl bg-amber px-4 py-2 text-sm font-bold text-night">Start</span>
+      )}
+    </button>
+  );
+}
+
 /** Five across and two down fills the cashier screen, so all ten tables are visible without scrolling. */
-export const GRID = "grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5 lg:gap-4 lg:[grid-auto-rows:minmax(15.5rem,calc((100dvh-8rem)/2))]";
+export const GRID = "sm:grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5 lg:gap-4 lg:[grid-auto-rows:minmax(15.5rem,calc((100dvh-8rem)/2))]";
 
 const FILTERS = [
-  { id: "all", label: "All" },
-  { id: "busy", label: "In use" },
-  { id: "free", label: "Available" },
-  { id: "attn", label: "Needs attention" },
+  { id: "all", label: "All", short: "All" },
+  { id: "busy", label: "In use", short: "In use" },
+  { id: "free", label: "Available", short: "Free" },
+  { id: "attn", label: "Needs attention", short: "Alerts" },
 ] as const;
 
 export default function Floor() {
@@ -190,19 +231,23 @@ export default function Floor() {
   return (
     <div>
       <h1 className="sr-only">Tables</h1>
-      <div className="mb-3 flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="mb-3 grid grid-cols-4 gap-1 rounded-2xl bg-surface p-1 sm:flex sm:gap-2 sm:bg-transparent sm:p-0">
         {FILTERS.map((f) => (
           <button
             key={f.id}
             onClick={() => setFilter(f.id)}
-            className={cx("flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-bold transition", filter === f.id ? "border-amber bg-amber/12 text-amber" : "border-line bg-surface text-mute hover:text-ink")}
+            className={cx("flex min-h-12 flex-col items-center justify-center rounded-xl text-xs font-bold transition sm:min-h-11 sm:flex-row sm:gap-2 sm:rounded-full sm:border sm:px-4 sm:text-sm", filter === f.id ? "bg-amber text-night sm:border-amber sm:bg-amber/12 sm:text-amber" : "text-mute hover:text-ink sm:border-line sm:bg-surface")}
           >
-            {f.label}
-            <span className={cx("num grid h-6 min-w-6 place-items-center rounded-full px-1.5 text-xs", f.id === "attn" && counts.attn > 0 ? "bg-ember text-white" : "bg-surface2 text-ink")}>{counts[f.id]}</span>
+            <span className="hidden sm:inline">{f.label}</span>
+            <span className={cx("num text-base font-black leading-none sm:grid sm:h-6 sm:min-w-6 sm:place-items-center sm:rounded-full sm:bg-surface2 sm:px-1.5 sm:text-xs sm:text-ink", f.id === "attn" && counts.attn > 0 && filter !== f.id && "text-ember sm:!bg-ember sm:!text-white")}>{counts[f.id]}</span>
+            <span className="text-[11px] font-semibold sm:hidden">{f.short}</span>
           </button>
         ))}
       </div>
-      <div className={GRID}>
+      <div className="space-y-2 sm:hidden">
+        {shown.map(({ t }) => <TableRow key={t.id} d={d} t={t} now={now} onOpen={() => setOpenId(t.id)} />)}
+      </div>
+      <div className={cx("max-sm:hidden", GRID)}>
         {shown.map(({ t }) => <TableCard key={t.id} d={d} t={t} now={now} onOpen={() => setOpenId(t.id)} />)}
       </div>
       {shown.length === 0 && (

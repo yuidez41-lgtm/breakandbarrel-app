@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Eye, EyeOff, KeyRound, Lock, LogIn, UserRound, Wifi } from "lucide-react";
+import { Eye, EyeOff, KeyRound, Wifi } from "lucide-react";
 import { loginUser } from "@/lib/store";
 import { pairDevice, setSyncKey, useSyncStatus, waitForSync } from "@/lib/syncClient";
 import { Btn, cx, inputCls, useNow } from "./ui";
@@ -63,28 +63,25 @@ export default function Login({ onDone }: { onDone: () => void }) {
 
       <section className="flex items-center justify-center bg-[radial-gradient(ellipse_at_top,rgba(245,165,36,.1),transparent_55%)] p-5 sm:p-10">
         <div className="w-full max-w-sm">
-          <div className="mb-6 lg:hidden"><LogoNeon /></div>
-          <h1 className="font-display text-3xl font-black tracking-tight">Staff sign in</h1>
-          <p className="mt-1 text-sm text-mute">Use your own account, so every table and payment shows who did it.</p>
+          <div className="mx-auto mb-8 max-w-[17rem] lg:hidden"><LogoNeon /></div>
+          <h1 className="text-center font-display text-2xl font-black tracking-tight lg:text-left lg:text-3xl">Staff sign in</h1>
 
           <form noValidate onSubmit={submit} className="mt-6 space-y-4">
             <label className="block">
               <span className="mb-1.5 block text-xs font-bold uppercase tracking-[.14em] text-mute">Username</span>
               <span className="relative block">
-                <UserRound size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-mute" />
-                <input className={cx(inputCls, "min-h-14 pl-12 text-lg")} autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => { setUsername(e.target.value); setError(""); }} />
+                <input className={cx(inputCls, "min-h-14 px-4 text-lg")} autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => { setUsername(e.target.value); setError(""); }} />
               </span>
             </label>
             <label className="block">
               <span className="mb-1.5 block text-xs font-bold uppercase tracking-[.14em] text-mute">Password</span>
               <span className="relative block">
-                <Lock size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-mute" />
-                <input className={cx(inputCls, "min-h-14 px-12 text-lg")} type={show ? "text" : "password"} autoComplete="current-password" value={password} onChange={(e) => { setPassword(e.target.value); setError(""); }} />
+                <input className={cx(inputCls, "min-h-14 pl-4 pr-12 text-lg")} type={show ? "text" : "password"} autoComplete="current-password" value={password} onChange={(e) => { setPassword(e.target.value); setError(""); }} />
                 <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? "Hide password" : "Show password"} className="absolute right-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-lg text-mute hover:text-ink">{show ? <EyeOff size={18} /> : <Eye size={18} />}</button>
               </span>
             </label>
             <FieldError>{error ? (wait ? `${error} Try again in ${wait}s.` : error) : ""}</FieldError>
-            <Btn v="primary" size="lg" type="submit" className="w-full" disabled={!!wait || busy}><LogIn size={19} className="mr-2 inline -mt-0.5" />{busy ? "Signing in..." : locked ? "Sign in and connect" : "Sign in"}</Btn>
+            <Btn v="primary" size="lg" type="submit" className="w-full" disabled={!!wait || busy}>{busy ? "Signing in..." : locked ? "Sign in and connect" : "Sign in"}</Btn>
           </form>
 
           {locked && (

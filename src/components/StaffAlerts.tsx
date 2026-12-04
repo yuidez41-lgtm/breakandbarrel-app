@@ -60,7 +60,9 @@ export default function StaffAlerts({ user }: { user: Staff }) {
     const repeat = waiting.length > 0 && Date.now() - lastRing.current >= REPEAT_MS;
     if (!fresh.length && !repeat) return;
     lastRing.current = Date.now();
-    if (fresh.length) setHidden(false);
+    // a guest calling opens the cards; food being ready only opens them on a big screen
+    if (fresh.length && (window.innerWidth >= 640 || waiting.length > 0)) setHidden(false);
+    else if (fresh.length) setHidden(true);
     if (d.settings.soundOn) beep(3);
     vibrate();
     const first = waiting[0];
@@ -75,7 +77,7 @@ export default function StaffAlerts({ user }: { user: Staff }) {
 
   if (hidden) {
     return (
-      <button onClick={() => setHidden(false)} className="pulse-soft fixed bottom-24 right-3 z-40 flex items-center gap-2 rounded-full bg-ember px-5 py-3 font-black text-white shadow-xl md:bottom-5">
+      <button onClick={() => setHidden(false)} className="pulse-soft fixed bottom-[4.75rem] right-3 z-40 flex items-center gap-1.5 rounded-full bg-ember px-3.5 py-2 text-sm font-black text-white shadow-xl md:bottom-5 md:px-5 md:py-3 md:text-base">
         <BellRing size={18} />{total} waiting
       </button>
     );

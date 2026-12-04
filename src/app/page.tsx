@@ -1,11 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { BarChart3, ChefHat, CalendarDays, History as HistoryIcon, LogOut, Settings as Cog, TabletSmartphone, Tv, UtensilsCrossed, Vault, WifiOff, type LucideIcon } from "lucide-react";
+import { ChefHat, LogOut, TabletSmartphone, Tv, Vault, WifiOff, type LucideIcon } from "lucide-react";
+import { IconBookings, IconHistory, IconMore, IconOrders, IconSales, IconSettings, IconTables } from "@/components/NavIcons";
 import { dayKey, logout, useDB } from "@/lib/store";
 import Login from "@/components/Login";
 import { getSyncKey, isDeviceToken, useSyncStatus } from "@/lib/syncClient";
 import { useUser } from "@/lib/useUser";
-import { beep, Btn, cx, Toast, useNow } from "@/components/ui";
+import { beep, Btn, cx, Modal, Toast, useNow } from "@/components/ui";
 import { Ball, Logo, LogoMark } from "@/components/Logo";
 import Floor from "@/components/Floor";
 import SetterBoard from "@/components/SetterBoard";
@@ -23,22 +24,22 @@ import StaffAlerts, { AlertsToggle } from "@/components/StaffAlerts";
 import { vibrate } from "@/lib/alerts";
 import type { Role } from "@/lib/types";
 
-type NavItem = { id: string; label: string; Icon: LucideIcon | typeof Ball; roles: Role[]; show?: boolean };
+type NavItem = { id: string; label: string; Icon: LucideIcon | typeof Ball | typeof IconTables; roles: Role[]; show?: boolean };
 const ALL: Role[] = ["owner", "manager", "cashier", "waiter"];
 const SET: Role[] = ["setter"];
 const COOK: Role[] = ["kitchen"];
 const STAFF: Role[] = ["owner", "manager", "cashier"];
 const BOSS: Role[] = ["owner", "manager"];
 const NAV: NavItem[] = [
-  { id: "floor", label: "Tables", Icon: Ball, roles: ALL },
+  { id: "floor", label: "Tables", Icon: IconTables, roles: ALL },
   { id: "setter", label: "Racks", Icon: Ball, roles: SET },
   { id: "kitchen", label: "Kitchen", Icon: ChefHat, roles: COOK },
-  { id: "orders", label: "Orders", Icon: UtensilsCrossed, roles: ALL, show: FEATURES.orders },
-  { id: "book", label: "Bookings", Icon: CalendarDays, roles: STAFF, show: FEATURES.bookings },
+  { id: "orders", label: "Orders", Icon: IconOrders, roles: ALL, show: FEATURES.orders },
+  { id: "book", label: "Bookings", Icon: IconBookings, roles: STAFF, show: FEATURES.bookings },
   { id: "shift", label: "Shift", Icon: Vault, roles: STAFF, show: FEATURES.shift },
-  { id: "history", label: "History", Icon: HistoryIcon, roles: STAFF },
-  { id: "sales", label: "Sales", Icon: BarChart3, roles: BOSS },
-  { id: "settings", label: "Settings", Icon: Cog, roles: BOSS },
+  { id: "history", label: "History", Icon: IconHistory, roles: STAFF },
+  { id: "sales", label: "Sales", Icon: IconSales, roles: BOSS },
+  { id: "settings", label: "Settings", Icon: IconSettings, roles: BOSS },
 ];
 const SCREENS = [
   { href: "/kitchen", label: "Kitchen screen", Icon: ChefHat },
@@ -78,6 +79,7 @@ export default function Home() {
   const d = useDB();
   const now = useNow(15000);
   const [page, setPage] = useState("floor");
+  const [more, setMore] = useState(false);
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   const orderAlert = useTabletAlert(!!user);
@@ -99,6 +101,10 @@ export default function Home() {
     book: d.reservations.filter((r) => r.status === "waitlist" || (r.status === "booked" && (r.date ?? today) <= today)).length,
   };
   const signOut = () => { setPage("floor"); logout(); };
+  // a phone shows the four most used screens; the rest sit under "More"
+  const PHONE = ["floor", "orders", "book", "sales", "history", "setter", "kitchen", "settings", "shift"];
+  const tabs = [...nav].sort((a, b) => PHONE.indexOf(a.id) - PHONE.indexOf(b.id)).slice(0, 4);
+  const extra = nav.filter((n) => !tabs.includes(n));
 
   return (
     <div className="min-h-dvh bg-[radial-gradient(ellipse_at_top,rgba(245,165,36,.07),transparent_45%)] md:pl-[5.5rem] xl:pl-64">
@@ -155,16 +161,13 @@ export default function Home() {
       </aside>
 
       {/* ---------- phone top bar ---------- */}
-      <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-line bg-night/90 px-4 backdrop-blur md:hidden">
-        <button onClick={() => setPage("floor")} aria-label={d.settings.businessName}><LogoMark size={36} /></button>
-        <AlertsToggle className="ml-auto" short />
-        <SyncBadge />
-        <button onClick={signOut} aria-label={`Signed in as ${user.name}. Switch user`} className="flex h-10 items-center gap-2 rounded-xl bg-surface px-3">
-          <span className="text-sm font-bold">{user.name}</span><LogOut size={15} className="text-mute" />
-        </button>
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-night/95 px-3 backdrop-blur md:hidden">
+        <button onClick={() => setPage("floor")} aria-label={d.settings.businessName} className="mr-auto"><Logo className="h-9" /></button>
+        <SyncBadge dot />
+        <AlertsToggle short className="h-10 w-10 !px-0" />
       </header>
 
-      <main className="p-4 pb-28 md:pb-8 lg:px-6 lg:pt-6">
+      <main className="p-3 pb-28 sm:p-4 md:pb-8 lg:px-6 lg:pt-6">
         {sync.state === "locked" && (
           <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-danger/60 bg-danger/15 p-4">
             <WifiOff size={26} className="shrink-0 text-danger" />
@@ -186,14 +189,30 @@ export default function Home() {
         {cur === "settings" && <Settings />}
       </main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
-        {nav.map((n) => (
-          <button key={n.id} onClick={() => setPage(n.id)} className={cx("relative flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[10px] font-semibold", cur === n.id ? "text-amber" : "text-mute")}>
-            <n.Icon size={21} />{n.label}
-            {badges[n.id] > 0 && <span className="num absolute left-1/2 top-1 ml-2 grid h-4 min-w-4 place-items-center rounded-full bg-ember px-1 text-[10px] font-black text-white">{badges[n.id]}</span>}
+      <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
+        {tabs.map((n) => (
+          <button key={n.id} onClick={() => setPage(n.id)} aria-current={cur === n.id ? "page" : undefined} className={cx("relative flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-semibold", cur === n.id ? "text-amber" : "text-mute")}>
+            <n.Icon size={23} />{n.label}
+            {badges[n.id] > 0 && <span className="num absolute left-1/2 top-1.5 ml-2 grid h-4 min-w-4 place-items-center rounded-full bg-ember px-1 text-[10px] font-black text-white">{badges[n.id]}</span>}
           </button>
         ))}
+        <button onClick={() => setMore(true)} className={cx("flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-semibold", extra.some((n) => n.id === cur) ? "text-amber" : "text-mute")}>
+          <IconMore size={23} />More
+        </button>
       </nav>
+      {more && (
+        <Modal title={user.name} onClose={() => setMore(false)}>
+          <div className="grid grid-cols-3 gap-2">
+            {extra.map((n) => (
+              <button key={n.id} onClick={() => { setPage(n.id); setMore(false); }} className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-2xl bg-night text-sm font-semibold"><n.Icon size={24} className="text-amber" />{n.label}</button>
+            ))}
+            {SCREENS.map((x) => (
+              <a key={x.href} href={x.href} className="flex min-h-20 flex-col items-center justify-center gap-2 rounded-2xl bg-night text-center text-sm font-semibold"><x.Icon size={24} className="text-mute" />{x.label}</a>
+            ))}
+          </div>
+          <Btn v="ghost" className="mt-3 w-full" onClick={() => { setMore(false); signOut(); }}><LogOut size={16} className="mr-2 inline -mt-0.5" />Sign out</Btn>
+        </Modal>
+      )}
       <Toast msg={orderAlert} />
       <StaffAlerts user={user} />
     </div>

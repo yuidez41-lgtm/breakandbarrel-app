@@ -153,10 +153,10 @@ export function beep(times = 2) {
 /* ---------- shared page building blocks ---------- */
 export function PageHeader({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-4 flex flex-wrap items-end justify-between gap-3 sm:mb-6">
       <div>
-        <h1 className="font-display text-3xl font-black tracking-tight">{title}</h1>
-        {sub && <p className="mt-0.5 text-sm text-mute">{sub}</p>}
+        <h1 className="font-display text-2xl font-black tracking-tight sm:text-3xl">{title}</h1>
+        {sub && <p className="mt-0.5 text-sm text-mute max-sm:hidden">{sub}</p>}
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>
@@ -165,7 +165,7 @@ export function PageHeader({ title, sub, children }: { title: string; sub?: stri
 
 export function Card({ title, hint, action, children, className }: { title?: string; hint?: string; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cx("rounded-3xl border border-line bg-surface p-5", className)}>
+    <section className={cx("rounded-2xl border border-line bg-surface p-3.5 sm:rounded-3xl sm:p-5", className)}>
       {(title || action) && (
         <header className="mb-4 flex items-start justify-between gap-3">
           <div>
@@ -192,9 +192,9 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
 
 export function Stat({ label, value, hint, accent, Icon }: { label: string; value: string; hint?: ReactNode; accent?: boolean; Icon?: React.ComponentType<{ size?: number; className?: string }> }) {
   return (
-    <div className={cx("rounded-3xl border bg-surface p-4", accent ? "border-amber/40 glow" : "border-line")}>
-      <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-[.14em] text-mute">{label}{Icon && <Icon size={16} className={accent ? "text-amber" : ""} />}</div>
-      <div className={cx("num mt-2 font-display text-3xl font-black tracking-tight", accent && "text-amber")}>{value}</div>
+    <div className={cx("min-w-0 rounded-2xl border bg-surface p-3 sm:rounded-3xl sm:p-4", accent ? "border-amber/40 sm:glow" : "border-line")}>
+      <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wide text-mute sm:tracking-[.14em]">{label}{Icon && <Icon size={16} className={cx("max-sm:hidden", accent && "text-amber")} />}</div>
+      <div className={cx("num mt-1 truncate font-display text-xl font-black tracking-tight sm:mt-2 sm:text-3xl", accent && "text-amber")}>{value}</div>
       {hint && <div className="mt-1 text-xs text-mute">{hint}</div>}
     </div>
   );
