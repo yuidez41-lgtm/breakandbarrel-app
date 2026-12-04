@@ -29,4 +29,5 @@ cp build/base.apk build/unsigned.apk
 "$BT/apksigner.bat" sign --ks release.keystore --ks-pass "pass:$PASS" --out dist/BreakAndBarrelMenu.apk build/aligned.apk
 "$BT/apksigner.bat" verify dist/BreakAndBarrelMenu.apk
 rm -f dist/*.idsig
+mkdir -p ../public/downloads && cp dist/BreakAndBarrelMenu.apk ../public/downloads/ # offered in Settings > Android app
 echo "built $(pwd)/dist/BreakAndBarrelMenu.apk"

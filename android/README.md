@@ -3,7 +3,7 @@
 A full-screen app for the **table tablets**. It opens the live table menu, keeps the screen awake, hides the system bars and blocks other sites.
 
 ## Install on a tablet
-1. Copy `dist/BreakAndBarrelMenu.apk` to the tablet (USB or a private link).
+1. In the web app open **Settings > Android app** and scan the code with the tablet (or copy `dist/BreakAndBarrelMenu.apk` over USB).
 2. Tap it and allow "install unknown apps" when asked.
 3. Open it, enter the shop's sync key once, then choose the table number.
 

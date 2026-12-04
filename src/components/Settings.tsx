@@ -2,12 +2,13 @@
 "use client";
 import { FEATURES } from "@/lib/features";
 import { useState } from "react";
-import { Building2, ClipboardList, Cpu, KeyRound, Plus, Tag, Users, UtensilsCrossed, Wifi, Trash2, Wallet } from "lucide-react";
+import { Building2, ClipboardList, Cpu, KeyRound, Plus, Tag, Users, UtensilsCrossed, Wifi, Trash2, Wallet, Smartphone } from "lucide-react";
 import { useDB, actions } from "@/lib/store";
 import { peso, timeCharge, fmtMins } from "@/lib/billing";
 import { getSyncKey, setSyncKey, useSyncStatus } from "@/lib/syncClient";
 import MenuEditor from "./MenuEditor";
 import ConnectDevice from "./ConnectDevice";
+import AppDownload from "./AppDownload";
 import { Accepted, CARD_BRANDS, Mark, paymentOptions } from "./PayBadges";
 import { FieldError } from "./pickers";
 import { hashPassword, usernameOf, MIN_PASSWORD } from "@/lib/password";
@@ -25,6 +26,7 @@ const TABS = [
   { id: "payments", label: "Payments", Icon: Wallet, hint: "What guests can pay with" },
   { id: "staff", label: "Staff", Icon: Users, hint: "Accounts, passwords and roles" },
   { id: "agent", label: "Barrel Agent", Icon: Cpu, hint: "Printer, drawer and table lights" },
+  { id: "app", label: "Android app", Icon: Smartphone, hint: "Download for the table tablets" },
   { id: "log", label: "Activity log", Icon: ClipboardList, hint: "Everything that happened" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
@@ -53,6 +55,7 @@ export default function Settings() {
           {tab === "payments" && <Payments />}
           {tab === "staff" && <StaffSettings />}
           {tab === "agent" && <AgentPanel />}
+          {tab === "app" && <AppDownload />}
           {tab === "log" && <div className="max-w-5xl"><ActivityFeed limit={300} detailed /></div>}
         </div>
       </div>
