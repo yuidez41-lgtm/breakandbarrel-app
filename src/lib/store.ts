@@ -531,6 +531,18 @@ export const actions = {
       d.tables.push({ id: "t" + uid(), number: n, name: `Table ${n}`, group: "Standard", ratePlanId: d.ratePlans[0].id });
     });
   },
+  /** Throws away trial sales and sessions before opening for real; menu, rates, tables, staff and settings stay. */
+  clearSales() {
+    const d = load();
+    const fresh: DB = {
+      ...d,
+      settings: { ...d.settings, nextBillNo: 1 },
+      tables: d.tables.map((t) => ({ ...t, calls: undefined })),
+      sessions: [], tabs: [], orders: [], bills: [], shifts: [], reservations: [], audit: [],
+    };
+    commit(fresh);
+    onLocalOps([{ c: "reset", v: fresh }]);
+  },
   resetAll() {
     const fresh = seedDB();
     commit(fresh);

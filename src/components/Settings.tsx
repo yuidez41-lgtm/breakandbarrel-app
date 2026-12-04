@@ -85,8 +85,8 @@ function Business() {
           <div className="mt-3 border-t border-line pt-2"><Toggle on={s.soundOn} onChange={(v) => actions.patchSettings({ soundOn: v })} label="Sound alerts" hint="Beep when a prepaid table has 10 and 5 minutes left." /></div>
         </Card>
         <SyncPanel />
-        <Card title="Danger zone" hint="Erases every sale, session and setting on all devices and loads the starting data again.">
-          <ResetButton />
+        <Card title="Danger zone" hint="Clear test sales before opening for real, or reset everything back to the sample data.">
+          <div className="flex flex-wrap gap-2"><ClearSalesButton /><ResetButton /></div>
         </Card>
       </div>
       <Card title="Receipt preview" className="h-fit">
@@ -104,6 +104,21 @@ function Business() {
         </div>
       </Card>
     </div>
+  );
+}
+
+function ClearSalesButton() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Btn onClick={() => setOpen(true)}>Clear test sales</Btn>
+      {open && (
+        <Modal title="Clear test sales?" onClose={() => setOpen(false)}>
+          <p className="mb-4 text-sm">This permanently deletes all bills, sessions, orders, bookings, shifts and activity history on every connected device, and bill numbers start again at 1. Menu, prices, rates, tables, staff and settings stay. It cannot be undone.</p>
+          <div className="flex gap-2"><Btn className="flex-1" onClick={() => setOpen(false)}>Cancel</Btn><Btn v="danger" className="flex-1" onClick={() => { actions.clearSales(); setOpen(false); }}>Yes, clear</Btn></div>
+        </Modal>
+      )}
+    </>
   );
 }
 
@@ -128,6 +143,7 @@ function SyncPanel() {
   const tone = s.state === "online" ? "ok" : s.state === "offline" ? "danger" : s.state === "off" ? "mute" : "amber";
   return (
     <Card title="Device sync" hint="Keeps the cashier PC, phones and TV in step." action={<Chip tone={tone}><Wifi size={13} />{s.state === "online" ? "Connected" : s.state === "offline" ? "Offline" : s.state === "off" ? "This device only" : s.state === "locked" ? "Wrong or missing key" : "Connecting"}</Chip>}>
+      {s.state === "off" && <p className="mb-3 text-sm text-amber">No online database is connected, so everything is saved only in this browser.</p>}
       <p className="mb-3 text-sm text-mute">{s.pending ? `${s.pending} changes are waiting to send. ` : "Everything is saved. "}{s.lastSync ? `Last sync ${new Date(s.lastSync).toLocaleTimeString("en-PH")}.` : ""}</p>
       <Field label="Sync key (same as BB_SYNC_KEY on the server, blank if none)">
         <div className="flex gap-2"><div className="relative flex-1"><KeyRound size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mute" /><input className={cx(inputCls, "pl-9")} type="password" value={k} onChange={(e) => setK(e.target.value)} /></div><Btn onClick={() => setSyncKey(k)}>Save</Btn></div>
