@@ -90,7 +90,7 @@ export function TableCard({ d, t, now, onOpen }: { d: DB; t: TableDef; now: numb
     <button
       onClick={onOpen}
       className={cx(
-        "group relative flex min-h-[15.5rem] flex-col overflow-hidden rounded-3xl border-2 bg-surface p-2.5 text-left transition duration-150 hover:-translate-y-0.5 hover:bg-surface2 active:scale-[.98]",
+        "group relative flex lg:min-h-[15.5rem] flex-col overflow-hidden rounded-3xl border-2 bg-surface p-2.5 text-left transition duration-150 hover:-translate-y-0.5 hover:bg-surface2 active:scale-[.98]",
         state === "available" ? (waiting ? "border-amber" : "border-line") : meta.ring
       )}
     >
@@ -109,14 +109,14 @@ export function TableCard({ d, t, now, onOpen }: { d: DB; t: TableDef; now: numb
         <PoolBall n={t.number} className="h-8 w-8" />
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block truncate text-sm font-bold">{s?.customer || t.name}</span>
-          <span className={cx("num block truncate text-[11px]", ot ? "font-bold text-danger" : "text-mute")}>{detail}</span>
+          <span className={cx("num block text-[11px] max-sm:line-clamp-2 sm:truncate", ot ? "font-bold text-danger" : "text-mute")}>{detail}</span>
         </span>
         <span className={cx("inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold", state === "overtime" ? "bg-danger text-white" : meta.chip)}>
           <meta.Icon size={11} strokeWidth={2.6} /><span className="max-sm:hidden lg:max-2xl:hidden">{meta.label}</span>
         </span>
       </span>
 
-      <span className="mt-1.5 flex min-h-9 items-center justify-between gap-2">
+      <span className="mt-1.5 flex min-h-9 flex-wrap items-center justify-between gap-2">
         {s ? (
           <>
             <span className={cx("num font-display text-[1.35rem] font-black leading-none tracking-tight sm:text-2xl lg:text-[1.15rem] 2xl:text-[1.75rem]", state === "overtime" && "text-danger", state === "ending" && "text-ember", state === "paused" && "text-slate")}>{clock}</span>
@@ -132,7 +132,7 @@ export function TableCard({ d, t, now, onOpen }: { d: DB; t: TableDef; now: numb
         ) : (
           <>
             <span className={cx("font-display text-[1.35rem] font-black leading-none sm:text-2xl", state === "available" ? "text-ok" : "text-mute")}>{state === "available" ? "FREE" : meta.label.toUpperCase()}</span>
-            {state !== "closed" && <span className="rounded-xl bg-amber/15 px-3 py-2 text-xs font-bold text-amber transition group-hover:bg-amber group-hover:text-night">Start table</span>}
+            {state !== "closed" && <span className="whitespace-nowrap rounded-xl bg-amber/15 px-3 py-2 text-center text-xs font-bold text-amber transition group-hover:bg-amber group-hover:text-night max-sm:w-full">Start table</span>}
           </>
         )}
       </span>
@@ -190,7 +190,7 @@ export default function Floor() {
   return (
     <div>
       <h1 className="sr-only">Tables</h1>
-      <div className="mb-3 flex gap-2 overflow-x-auto">
+      <div className="mb-3 flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {FILTERS.map((f) => (
           <button
             key={f.id}

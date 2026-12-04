@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { BarChart3, ChefHat, CalendarDays, History as HistoryIcon, LogOut, Settings as Cog, TabletSmartphone, Tv, UtensilsCrossed, Vault, type LucideIcon } from "lucide-react";
+import { BarChart3, ChefHat, CalendarDays, History as HistoryIcon, LogOut, Settings as Cog, TabletSmartphone, Tv, UtensilsCrossed, Vault, WifiOff, type LucideIcon } from "lucide-react";
 import { dayKey, logout, useDB } from "@/lib/store";
 import Login from "@/components/Login";
 import { getSyncKey, isDeviceToken, useSyncStatus } from "@/lib/syncClient";
 import { useUser } from "@/lib/useUser";
-import { beep, cx, Toast, useNow } from "@/components/ui";
+import { beep, Btn, cx, Toast, useNow } from "@/components/ui";
 import { Ball, Logo, LogoMark } from "@/components/Logo";
 import Floor from "@/components/Floor";
 import SetterBoard from "@/components/SetterBoard";
@@ -165,6 +165,16 @@ export default function Home() {
       </header>
 
       <main className="p-4 pb-28 md:pb-8 lg:px-6 lg:pt-6">
+        {sync.state === "locked" && (
+          <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-danger/60 bg-danger/15 p-4">
+            <WifiOff size={26} className="shrink-0 text-danger" />
+            <div className="min-w-[12rem] flex-1">
+              <div className="font-bold">This device is not connected to the shop</div>
+              <p className="text-sm text-mute">What you do here is not shared with the other devices. Sign in again with your password to connect it.</p>
+            </div>
+            <Btn v="primary" onClick={signOut}>Connect now</Btn>
+          </div>
+        )}
         {cur === "floor" && <Floor />}
         {cur === "setter" && <SetterBoard />}
         {cur === "kitchen" && <StationBoard />}
