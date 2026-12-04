@@ -278,12 +278,12 @@ function StaffSettings() {
         {d.staff.map((x) => (
           <button key={x.id} onClick={() => setEdit(x)} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3.5 text-left transition hover:border-amber">
             <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-amber font-display text-lg font-black text-night">{x.name.slice(0, 1).toUpperCase()}</span>
-            <div className="min-w-0 flex-1"><div className="truncate font-semibold">{x.name}</div><div className="truncate text-xs text-mute">Signs in as <b className="text-ink/90">{usernameOf(x)}</b></div><div className="text-xs text-mute">{ROLE_HINT[x.role]}</div>{!x.passHash && <div className="mt-0.5 text-[11px] font-semibold text-ember">Password still the PIN</div>}</div>
+            <div className="min-w-0 flex-1"><div className="truncate font-semibold">{x.name}</div><div className="truncate text-xs text-mute">Signs in as <b className="text-ink/90">{usernameOf(x)}</b></div><div className="text-xs text-mute">{ROLE_HINT[x.role]}</div>{!x.passHash && <div className="mt-0.5 text-[11px] font-semibold text-ember">Password is still the PIN: cannot connect a new device</div>}</div>
             <Chip tone={ROLE_TONE[x.role]}>{x.role[0].toUpperCase() + x.role.slice(1)}</Chip>
           </button>
         ))}
       </div>
-      <p className="mt-4 max-w-xl text-sm text-mute">Everyone signs in with a username and password. Give each person a real password before the shop opens. Owner and manager PINs approve voids.</p>
+      <p className="mt-4 max-w-xl text-sm text-mute">Give each person a password of 8 characters or more. With it they can sign in on any new device, which connects by itself. Changing a password signs their devices out. Owner and manager PINs approve voids.</p>
       {edit && <Modal title={d.staff.some((s) => s.id === edit.id) ? "Edit staff" : "New staff"} onClose={() => setEdit(null)}><StaffForm x={edit} onDone={() => setEdit(null)} exists={d.staff.some((s) => s.id === edit.id)} /></Modal>}
     </div>
   );

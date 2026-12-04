@@ -181,7 +181,7 @@ export default function Kiosk() {
   if (!service) {
     return (
       <main className="flex min-h-dvh select-none flex-col items-center justify-center gap-5 bg-[radial-gradient(ellipse_at_top,rgba(245,165,36,.25),transparent_55%),radial-gradient(ellipse_at_bottom,rgba(232,100,27,.18),transparent_55%)] p-5">
-        <div {...holdProps} className="w-full max-w-md"><LogoNeon className="shadow-[0_0_70px_rgba(245,165,36,.35)]" /></div>
+        <div {...holdProps} className="w-full max-w-md"><LogoNeon /></div>
         <div className="flex items-center gap-3"><PoolBall n={table.number} className="h-12 w-12" /><h1 className="font-display text-3xl font-black tracking-tight sm:text-4xl">Billiard {table.name}</h1></div>
         <p className="-mt-2 text-center text-mute">Food and drinks you order here go on this table&apos;s bill and are brought to you.</p>
         <div className="grid w-full max-w-3xl grid-cols-2 gap-4">

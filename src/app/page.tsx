@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { BarChart3, ChefHat, CalendarDays, History as HistoryIcon, LogOut, Settings as Cog, TabletSmartphone, Tv, UtensilsCrossed, Vault, type LucideIcon } from "lucide-react";
 import { dayKey, logout, useDB } from "@/lib/store";
 import Login from "@/components/Login";
+import { getSyncKey, isDeviceToken, useSyncStatus } from "@/lib/syncClient";
 import { useUser } from "@/lib/useUser";
 import { beep, cx, Toast, useNow } from "@/components/ui";
 import { Ball, Logo, LogoMark } from "@/components/Logo";
@@ -80,6 +81,11 @@ export default function Home() {
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   const orderAlert = useTabletAlert(!!user);
+
+  const sync = useSyncStatus();
+  useEffect(() => {
+    if (user && sync.state === "locked" && isDeviceToken(getSyncKey())) { setPage("floor"); logout(); }
+  }, [user, sync.state]);
 
   if (!ready) return <main className="min-h-dvh bg-night" />;
   if (!user) return <Login onDone={() => setPage("floor")} />;

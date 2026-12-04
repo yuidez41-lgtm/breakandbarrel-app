@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Eye, EyeOff, KeyRound, Lock, LogIn, UserRound, Wifi } from "lucide-react";
 import { loginUser } from "@/lib/store";
-import { setSyncKey, useSyncStatus } from "@/lib/syncClient";
+import { pairDevice, setSyncKey, useSyncStatus, waitForSync } from "@/lib/syncClient";
 import { Btn, cx, inputCls, useNow } from "./ui";
 import { LogoNeon } from "./Logo";
 import PoolTable from "./PoolTable";
@@ -20,23 +20,40 @@ export default function Login({ onDone }: { onDone: () => void }) {
   const [tries, setTries] = useState(0);
   const [until, setUntil] = useState(0);
   const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [setup, setSetup] = useState(false);
   const wait = Math.max(0, Math.ceil((until - now) / 1000));
   const locked = sync.state === "locked";
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (wait) return;
-    if (!username.trim() || !password) { setError("Type your username and password."); return; }
-    if (loginUser(username, password)) { onDone(); return; }
+  const refuse = (message: string) => {
     setPassword("");
     if (tries + 1 >= 5) { setUntil(Date.now() + WAIT_MS); setTries(0); setError("Too many wrong tries."); }
-    else { setTries(tries + 1); setError("That username and password do not match."); }
+    else { setTries(tries + 1); setError(message); }
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (wait || busy) return;
+    if (!username.trim() || !password) { setError("Type your username and password."); return; }
+    setBusy(true);
+    try {
+      // a device that is not connected yet asks the server, which checks the account and connects it
+      const state = await waitForSync((s) => s !== "connecting", 8000);
+      if (state === "locked") {
+        const problem = await pairDevice(username, password);
+        if (problem) { refuse(problem); return; }
+      }
+      if (loginUser(username, password)) onDone();
+      else refuse("That username and password do not match.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <main className="grid min-h-dvh lg:grid-cols-[1.15fr_1fr]">
       <section className="relative hidden flex-col items-center justify-center gap-8 overflow-hidden border-r border-line bg-[radial-gradient(ellipse_at_50%_35%,rgba(245,165,36,.22),transparent_60%),linear-gradient(180deg,#17120c,#0e0e0f)] p-10 lg:flex">
-        <div className="w-full max-w-xl"><LogoNeon className="shadow-[0_0_80px_rgba(245,165,36,.3)]" /></div>
+        <div className="w-full max-w-xl"><LogoNeon /></div>
         <PoolTable n={1} state="available" className="w-full max-w-xl drop-shadow-[0_30px_40px_rgba(0,0,0,.7)]" />
         <div className="text-center">
           <div className="num font-display text-5xl font-black">{new Date(now).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })}</div>
@@ -46,7 +63,7 @@ export default function Login({ onDone }: { onDone: () => void }) {
 
       <section className="flex items-center justify-center bg-[radial-gradient(ellipse_at_top,rgba(245,165,36,.1),transparent_55%)] p-5 sm:p-10">
         <div className="w-full max-w-sm">
-          <div className="mb-6 lg:hidden"><LogoNeon className="shadow-[0_0_60px_rgba(245,165,36,.25)]" /></div>
+          <div className="mb-6 lg:hidden"><LogoNeon /></div>
           <h1 className="font-display text-3xl font-black tracking-tight">Staff sign in</h1>
           <p className="mt-1 text-sm text-mute">Use your own account, so every table and payment shows who did it.</p>
 
@@ -67,18 +84,25 @@ export default function Login({ onDone }: { onDone: () => void }) {
               </span>
             </label>
             <FieldError>{error ? (wait ? `${error} Try again in ${wait}s.` : error) : ""}</FieldError>
-            <Btn v="primary" size="lg" type="submit" className="w-full" disabled={!!wait}><LogIn size={19} className="mr-2 inline -mt-0.5" />Sign in</Btn>
+            <Btn v="primary" size="lg" type="submit" className="w-full" disabled={!!wait || busy}><LogIn size={19} className="mr-2 inline -mt-0.5" />{busy ? "Signing in..." : locked ? "Sign in and connect" : "Sign in"}</Btn>
           </form>
 
           {locked && (
-            <form noValidate className="mt-6 rounded-2xl border border-amber/40 bg-amber/[.07] p-4" onSubmit={(e) => { e.preventDefault(); if (key.trim()) setSyncKey(key.trim()); }}>
-              <div className="flex items-center gap-2 font-semibold"><Wifi size={17} className="text-amber" />This device is not connected yet</div>
-              <p className="mt-1 text-xs text-mute">Enter the shop&apos;s sync key once, so this device shows the same tables and staff accounts as the others. The owner has it.</p>
-              <div className="mt-3 flex gap-2">
-                <span className="relative flex-1"><KeyRound size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mute" /><input aria-label="Sync key" className={cx(inputCls, "pl-9")} type="password" value={key} onChange={(e) => setKey(e.target.value)} /></span>
-                <Btn type="submit">Connect</Btn>
-              </div>
-            </form>
+            <div className="mt-6 rounded-2xl border border-amber/40 bg-amber/[.07] p-4">
+              <div className="flex items-center gap-2 font-semibold"><Wifi size={17} className="text-amber" />New device</div>
+              <p className="mt-1 text-xs text-mute">Staff: just sign in above with your password and this device connects. A PIN is not enough, so ask the owner for a password.</p>
+              {setup ? (
+                <form noValidate className="mt-3" onSubmit={(e) => { e.preventDefault(); if (key.trim()) setSyncKey(key.trim()); }}>
+                  <p className="mb-2 text-xs text-mute">The <b className="text-ink">sync key</b> is the secret you made up and saved in Vercel under the name <b className="text-ink">BB_SYNC_KEY</b>. It is not your PIN or password. You type it only this once.</p>
+                  <div className="flex gap-2">
+                  <span className="relative flex-1"><KeyRound size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mute" /><input autoFocus aria-label="Sync key" className={cx(inputCls, "pl-9")} type="password" value={key} onChange={(e) => setKey(e.target.value)} /></span>
+                  <Btn type="submit">Connect</Btn>
+                  </div>
+                </form>
+              ) : (
+                <button type="button" className="mt-2 text-xs font-semibold text-amber underline" onClick={() => setSetup(true)}>I am the owner, setting up for the first time</button>
+              )}
+            </div>
           )}
         </div>
       </section>

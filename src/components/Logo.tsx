@@ -28,7 +28,7 @@ export function Logo({ compact, className = "" }: { compact?: boolean; className
   );
 }
 
-/** The neon sign artwork exactly as supplied, for hero spots like the login screen. */
+/** The logo large, on its own (no picture behind it), with a warm glow. For sign-in and welcome screens. */
 export function LogoNeon({ className = "" }: { className?: string }) {
-  return <img src="/brand/logo-neon.png" alt="Break and Barrel Billiards and Resto Bar" className={`w-full rounded-3xl ${className}`} />;
+  return <img src="/brand/logo-white.png" alt="Break and Barrel Billiards and Resto Bar" className={`h-auto w-full drop-shadow-[0_0_28px_rgba(245,165,36,.55)] ${className}`} />;
 }

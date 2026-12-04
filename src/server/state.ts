@@ -3,7 +3,6 @@ import path from "node:path";
 import type { DB } from "@/lib/types";
 import { applyOps, type Op } from "@/lib/sync";
 import { migrate } from "@/lib/migrate";
-import { cloudMode } from "./cloud";
 
 /**
  * Authoritative copy of the shop's data, held in the Node process and persisted to a JSON file.
@@ -47,16 +46,6 @@ function persist(s: Srv) {
       console.error("persist failed", e);
     }
   }, 300);
-}
-
-export function authorized(req: Request): boolean {
-  const key = process.env.BB_SYNC_KEY;
-  // on the internet the data (sales, staff PINs) is never served without a key
-  if (cloudMode()) { if (!key) return false; }
-  else if (process.env.VERCEL) return false; // no store connected: serverless cannot hold the data
-  else if (!key) return true;
-  const url = new URL(req.url);
-  return req.headers.get("x-bb-key") === key || url.searchParams.get("k") === key;
 }
 
 export function pushOps(cid: string, ops: Op[]) {

@@ -20,6 +20,34 @@ export const useSyncStatus = () =>
   useSyncExternalStore((cb) => { subs.add(cb); return () => subs.delete(cb); }, () => status, () => status);
 
 export const getSyncKey = () => (typeof localStorage !== "undefined" ? localStorage.getItem(KEY) ?? "" : "");
+/** A key handed out by signing in, as opposed to the owner's sync key. */
+export const isDeviceToken = (k: string) => k.startsWith("d1.");
+
+/** Resolves once `done` is true for the sync state, or after `ms`. */
+export function waitForSync(done: (s: SyncStatus["state"]) => boolean, ms = 12000): Promise<SyncStatus["state"]> {
+  return new Promise((resolve) => {
+    const finish = () => { clearTimeout(timeout); subs.delete(check); resolve(status.state); };
+    const check = () => { if (done(status.state)) finish(); };
+    const timeout = setTimeout(finish, ms);
+    subs.add(check);
+    check();
+  });
+}
+
+/** Signs this device in: the server checks the account and hands back a key for this device. */
+export async function pairDevice(username: string, password: string): Promise<string | null> {
+  try {
+    const r = await fetch("/api/sync/pair", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username, password }) });
+    const body = (await r.json()) as { token?: string; error?: string };
+    if (!r.ok || !body.token) return body.error ?? "Could not connect this device.";
+    setSyncKey(body.token);
+    const state = await waitForSync((s) => s === "online" || s === "locked");
+    return state === "online" ? null : "Signed in, but the data did not arrive yet. Check the internet and try again.";
+  } catch {
+    return "No connection to the server. Check the internet and try again.";
+  }
+}
+
 export function setSyncKey(k: string) {
   localStorage.setItem(KEY, k);
   restart();

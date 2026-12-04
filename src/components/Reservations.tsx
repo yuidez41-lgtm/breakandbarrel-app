@@ -140,7 +140,7 @@ export default function Reservations() {
                 {booked.filter((r) => dateOf(r) === k).map((r) => {
                   const late = k < today || (k === today && r.time < nowHHMM);
                   return (
-                    <li key={r.id} className={cx("flex flex-wrap items-center gap-3 rounded-2xl border-l-4 bg-night p-3", late ? "border-ember" : "border-violet")}>
+                    <li key={r.id} className={cx("flex flex-wrap items-center gap-3 rounded-2xl border bg-night p-3", late ? "border-ember/60" : "border-line")}>
                       <div className="w-20 text-center"><div className={cx("num font-display text-lg font-black", late ? "text-ember" : "text-violet")}>{fmt12(r.time)}</div>{late && <div className="text-[10px] font-bold uppercase text-ember">Overdue</div>}</div>
                       <div className="min-w-0 flex-1 basis-44">{person(r)}</div>
                       <div className="ml-auto flex items-center gap-2">

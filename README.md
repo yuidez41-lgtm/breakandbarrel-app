@@ -77,3 +77,9 @@ Overview page (live KPIs, live tables, sales chart with hover, payment mix, top 
 - Settings > Payments sets what the shop accepts (GCash with its QR, card brands).
 - Kitchen tablet (/kitchen): order tickets, plus the menu with "Sold out" and PIN-protected editing.
 - Table tablets can run the Android app in `android/`.
+
+## Connecting devices
+- The live site needs the database variables (added by Upstash) and `BB_SYNC_KEY`, ticked for **Production** only. Only the production deployment of `main` opens the database.
+- First time: the owner types the sync key once, then gives each account a password of 8 characters or more.
+- After that, signing in on a new device connects it. Five wrong tries block the account for five minutes. Changing or deleting an account signs its devices out.
+- Tablets, kitchen and TV connect by QR code (Settings > Business).

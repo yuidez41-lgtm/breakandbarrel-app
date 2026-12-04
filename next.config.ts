@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
 
-// a connected Upstash Redis store lets serverless hosting share data between devices
-const cloud = Object.keys(process.env).some((k) => /(UPSTASH_REDIS_REST_URL|KV_REST_API_URL)$/.test(k) && process.env[k]);
+// a connected Upstash Redis store lets serverless hosting share data between devices;
+// only the production deployment of main may use it (same rule as src/server/deploy.ts)
+const live = !process.env.VERCEL || (process.env.VERCEL_ENV === "production" && (process.env.VERCEL_GIT_COMMIT_REF || "main") === "main");
+const cloud = live && Object.keys(process.env).some((k) => /(UPSTASH_REDIS_REST_URL|KV_REST_API_URL)$/.test(k) && process.env[k]);
 
 const nextConfig: NextConfig = {
   output: "standalone", // small self-contained server for Docker / the droplet

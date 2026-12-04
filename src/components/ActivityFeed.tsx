@@ -7,11 +7,11 @@ import { fmtTime, peso } from "@/lib/billing";
 import { cx, inputCls, useNow } from "./ui";
 
 const TONE = {
-  amber: ["bg-amber/15 text-amber", "border-l-amber"],
-  ok: ["bg-ok/15 text-ok", "border-l-ok"],
-  danger: ["bg-danger/15 text-danger", "border-l-danger"],
-  mute: ["bg-surface2 text-mute", "border-l-line"],
-  slate: ["bg-slate/15 text-slate", "border-l-slate"],
+  amber: "bg-amber/15 text-amber",
+  ok: "bg-ok/15 text-ok",
+  danger: "bg-danger/15 text-danger",
+  mute: "bg-surface2 text-mute",
+  slate: "bg-slate/15 text-slate",
 };
 const FILTERS: { id: "all" | ActivityGroup; label: string }[] = [
   { id: "all", label: "All" },
@@ -84,7 +84,7 @@ export default function ActivityFeed({ limit = 12, showFilters = true, detailed 
           const day = dayLabel(a.at, now);
           const head = day !== last ? day : null;
           last = day;
-          const [chip, edge] = TONE[a.tone];
+          const chip = TONE[a.tone];
           return (
             <li key={a.id}>
               {head && (
@@ -94,7 +94,7 @@ export default function ActivityFeed({ limit = 12, showFilters = true, detailed 
                 </div>
               )}
               {detailed ? (
-                <div className={cx("mb-2 grid grid-cols-[auto_1fr_auto] items-center gap-3 rounded-2xl border border-line border-l-4 bg-surface p-3.5", edge)}>
+                <div className="mb-2 grid grid-cols-[auto_1fr_auto] items-center gap-3 rounded-2xl border border-line bg-surface p-3.5">
                   <span className={cx("grid h-11 w-11 place-items-center rounded-xl", chip)}><a.Icon size={20} /></span>
                   <div className="min-w-0">
                     <div className="font-semibold">{a.title}</div>

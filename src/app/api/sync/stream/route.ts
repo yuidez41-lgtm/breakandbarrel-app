@@ -1,9 +1,10 @@
-import { authorized, srv } from "@/server/state";
+import { authorized } from "@/server/auth";
+import { srv } from "@/server/state";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
-  if (!authorized(req)) return new Response("unauthorized", { status: 401 });
+  if (!(await authorized(req))) return new Response("unauthorized", { status: 401 });
   const s = srv();
   const enc = new TextEncoder();
   let send: ((m: string) => void) | undefined;

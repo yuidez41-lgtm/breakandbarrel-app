@@ -6,6 +6,8 @@
 import type { DB, OrderItem } from "@/lib/types";
 import { COLLS, applyOps, type Op } from "@/lib/sync";
 import { migrate } from "@/lib/migrate";
+import type { Staff } from "@/lib/types";
+import { databaseAllowed } from "./deploy";
 
 // the Vercel integration may put its own prefix in front of these names (e.g. STORAGE_KV_REST_API_URL)
 const env = (...ends: string[]) => {
@@ -17,7 +19,7 @@ const env = (...ends: string[]) => {
 };
 const url = () => env("UPSTASH_REDIS_REST_URL", "KV_REST_API_URL").replace(/\/$/, "");
 const token = () => env("UPSTASH_REDIS_REST_TOKEN", "KV_REST_API_TOKEN");
-export const cloudMode = () => !!(url() && token());
+export const cloudMode = () => databaseAllowed() && !!(url() && token());
 
 const REC = "bb:rec", SEQ = "bb:seq", LOG = "bb:log";
 const KEEP = 500; // changes kept for devices catching up; further behind than this means a full reload
@@ -146,4 +148,20 @@ export async function cloudChanges(since: number): Promise<{ seq: number; ops: O
   const entries = list.slice(list.length - n).map((x) => JSON.parse(x) as { ops: Op[]; reset: boolean });
   if (entries.some((e) => e.reset)) return { seq: since, ops: [], resync: true };
   return { seq, ops: entries.flatMap((e) => e.ops) };
+}
+
+export async function cloudStaff(id: string): Promise<Staff | undefined> {
+  const [raw] = await tx([["HGET", REC, "staff:" + id]]);
+  return raw ? (JSON.parse(raw as string) as Staff) : undefined;
+}
+
+/** Counts a try under a name that forgets itself after `seconds`. */
+export async function cloudHit(name: string, seconds: number): Promise<number> {
+  const k = "bb:try:" + name;
+  const [, n] = await tx([["SET", k, 0, "EX", seconds, "NX"], ["INCR", k]]);
+  return Number(n);
+}
+
+export async function cloudClear(name: string) {
+  await tx([["DEL", "bb:try:" + name]]);
 }

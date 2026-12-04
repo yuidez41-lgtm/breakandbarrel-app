@@ -37,7 +37,7 @@ function sha256(text: string): string {
   return H.map((v) => (v >>> 0).toString(16).padStart(8, "0")).join("");
 }
 
-export const MIN_PASSWORD = 6;
+export const MIN_PASSWORD = 8;
 export const hashPassword = (staffId: string, password: string) => sha256(`bb:${staffId}:${password}`);
 
 /** The name typed at sign-in: the chosen username, or the person's name in small letters. */

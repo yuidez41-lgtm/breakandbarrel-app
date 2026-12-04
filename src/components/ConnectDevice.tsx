@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { Check, ChefHat, Copy, Monitor, Smartphone, TabletSmartphone, Tv } from "lucide-react";
 import { useDB } from "@/lib/store";
-import { getSyncKey, useSyncStatus } from "@/lib/syncClient";
+import { getSyncKey, isDeviceToken, useSyncStatus } from "@/lib/syncClient";
 import { Card, cx } from "./ui";
 
 const KINDS = [
@@ -60,7 +60,8 @@ export default function ConnectDevice() {
           </button>
           {local && <p className="text-ember">You opened the app as &quot;localhost&quot;, which only works on this computer. Open it by this computer&apos;s network address or the online link first.</p>}
           {!key && sync.state !== "online" && <p className="text-ember">This device has no sync key yet. Enter it below first, then show the code.</p>}
-          {key && <p className="text-xs text-mute">The code contains the shop&apos;s key. Show it only to your own devices, and never post a photo of it.</p>}
+          {key && <p className="text-xs text-mute">The code gives full access to the shop&apos;s data. Show it only to your own devices, and never post a photo of it.</p>}
+          {isDeviceToken(key) && <p className="text-xs text-ember">You are connected through your password, so devices you add from here are signed out when your password changes. For tablets and the TV, show the code from the computer where the sync key was typed.</p>}
         </div>
       </div>
     </Card>
