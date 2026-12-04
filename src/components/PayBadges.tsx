@@ -17,7 +17,16 @@ const box = "inline-flex h-8 items-center justify-center gap-1 rounded-md bg-whi
 
 /** The familiar payment marks, drawn as small badges. */
 export function Mark({ id, className }: { id: string; className?: string }) {
-  if (id === "gcash") return <span className={cx(box, "!bg-[#007dfe] text-white", className)}>GCash</span>;
+  if (id === "gcash")
+    return (
+      <span className={cx(box, "!gap-1.5 !bg-[#007dfe] text-white", className)}>
+        <svg viewBox="0 0 27 24" className="h-[1.35em] w-auto" fill="none" stroke="currentColor" strokeLinecap="round" aria-hidden>
+          <path d="M15.2 7.4A6.5 6.5 0 1 0 16.5 12H11" strokeWidth="3.2" strokeLinejoin="round" />
+          <path d="M18.4 5.8a10 10 0 0 1 0 12.4M21.8 3a14.2 14.2 0 0 1 0 18" strokeWidth="2.1" />
+        </svg>
+        GCash
+      </span>
+    );
   if (id === "visa") return <span className={cx(box, "italic tracking-wide text-[#1a1f71]", className)}>VISA</span>;
   if (id === "mastercard")
     return (
@@ -27,7 +36,8 @@ export function Mark({ id, className }: { id: string; className?: string }) {
     );
   if (id === "jcb") return <span className={cx(box, "text-[#0b4ea2]", className)}>JCB</span>;
   if (id === "bancnet") return <span className={cx(box, "text-[#0a6b3d]", className)}>BancNet</span>;
-  return <span className={cx(box, "text-[#1c6b3a]", className)}><Banknote size={15} />Cash</span>;
+  if (id === "card") return <span className={cx(box, "text-[#222]", className)}>Card</span>;
+  return <span className={cx(box, "!gap-1.5 text-[#1c6b3a]", className)}><Banknote className="h-[1.3em] w-[1.3em]" />Cash</span>;
 }
 
 export function Accepted({ settings, className }: { settings: Settings; className?: string }) {

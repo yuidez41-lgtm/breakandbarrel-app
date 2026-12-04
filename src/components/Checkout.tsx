@@ -187,10 +187,9 @@ export default function Checkout({ target, onClose, onDone }: { target: Target; 
           </div>
 
           <div className="grid auto-cols-fr grid-flow-col gap-2">
-            {METHODS.filter((m) => m.id === "cash" || paymentOptions(d.settings)[m.id as "gcash" | "card"]).map(({ id, label, Icon }) => (
-              <button key={id} onClick={() => setMethod(id)} className={cx("flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl border text-sm font-bold transition", method === id ? "border-amber bg-amber/10 text-amber" : "border-line text-mute hover:border-mute hover:text-ink")}>
-                <Icon size={22} />{label}
-                <span className="flex flex-wrap justify-center gap-1 px-1">{(id === "card" ? paymentOptions(d.settings).cards : [id]).map((c) => <Mark key={c} id={c} className="!h-5 !px-1.5 !text-[9px] [&_svg]:!h-3 [&_svg]:!w-5" />)}</span>
+            {METHODS.filter((m) => m.id === "cash" || paymentOptions(d.settings)[m.id as "gcash" | "card"]).map(({ id, label }) => (
+              <button key={id} onClick={() => setMethod(id)} aria-label={label} aria-pressed={method === id} className={cx("flex min-h-16 flex-wrap items-center justify-center gap-1 rounded-2xl border-2 px-1 transition", method === id ? "border-amber bg-amber/10" : "border-line opacity-60 hover:opacity-100")}>
+                {(id === "card" && paymentOptions(d.settings).cards.length ? paymentOptions(d.settings).cards : [id]).map((c) => <Mark key={c} id={c} className={id === "card" ? "!h-6 !px-1.5 !text-[10px] [&_svg]:!h-3.5 [&_svg]:!w-6" : "!h-9 !px-3.5 !text-base"} />)}
               </button>
             ))}
           </div>
