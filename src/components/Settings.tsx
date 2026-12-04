@@ -5,6 +5,8 @@ import { Building2, ClipboardList, Cpu, KeyRound, Plus, Search, Tag, Users, Uten
 import { useDB, actions } from "@/lib/store";
 import { peso, timeCharge, fmtMins } from "@/lib/billing";
 import { getSyncKey, setSyncKey, useSyncStatus } from "@/lib/syncClient";
+import { FoodArt } from "./FoodArt";
+import { toSmallPhoto } from "@/lib/photo";
 import type { MenuItem, RatePlan, Role, Session, Staff } from "@/lib/types";
 import { Btn, Card, Chip, cx, Field, inputCls, Modal, PageHeader } from "./ui";
 import AgentPanel from "./AgentPanel";
@@ -140,7 +142,7 @@ function Rates() {
     <div className="space-y-6">
       <div>
         <div className="mb-3 flex items-center justify-between"><h3 className="font-display font-extrabold">Rate plans</h3>
-          <Btn size="sm" onClick={() => actions.upsertRatePlan({ id: "rp" + Date.now(), name: "New plan", hourlyRate: 150, minimumMins: 60, roundingMins: 30, graceMins: 5 })}><Plus size={15} className="mr-1 inline -mt-0.5" />Add plan</Btn></div>
+          <Btn size="sm" onClick={() => actions.upsertRatePlan({ id: "rp" + Date.now(), name: "New plan", hourlyRate: 150, minimumMins: 60, roundingMins: 1, graceMins: 0, v: 2 })}><Plus size={15} className="mr-1 inline -mt-0.5" />Add plan</Btn></div>
         <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">{d.ratePlans.map((p) => <RateCard key={p.id} p={p} />)}</div>
       </div>
       <div>
@@ -220,6 +222,17 @@ function MenuForm({ m, cats, onDone, exists }: { m: MenuItem; cats: string[]; on
   const [v, setV] = useState({ ...m, stockTxt: m.stock === undefined ? "" : String(m.stock), priceTxt: String(m.price) });
   return (
     <div className="space-y-3">
+      <div className="flex items-center gap-3">
+        <FoodArt item={v} className="h-24 w-24 shrink-0 rounded-2xl" />
+        <div className="space-y-2">
+          <label className="inline-flex min-h-11 cursor-pointer items-center rounded-xl bg-surface2 px-4 text-sm font-semibold hover:bg-line">
+            {v.photo ? "Change photo" : "Add a photo"}
+            <input type="file" accept="image/*" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { try { const photo = await toSmallPhoto(f); setV((x) => ({ ...x, photo })); } catch {} } }} />
+          </label>
+          {v.photo && <button type="button" className="block text-xs font-semibold text-danger" onClick={() => setV({ ...v, photo: undefined })}>Remove photo</button>}
+          <p className="text-xs text-mute">Shown on the table tablets. Without one, a drawing is used.</p>
+        </div>
+      </div>
       <Field label="Name"><input autoFocus className={inputCls} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Category"><input list="cats" className={inputCls} value={v.category} onChange={(e) => setV({ ...v, category: e.target.value })} /><datalist id="cats">{cats.map((c) => <option key={c} value={c} />)}</datalist></Field>
@@ -231,7 +244,7 @@ function MenuForm({ m, cats, onDone, exists }: { m: MenuItem; cats: string[]; on
       <div className="flex gap-2">
         {exists && <Btn v="danger" onClick={() => { actions.deleteMenu(m.id); onDone(); }}>Delete</Btn>}
         <Btn v="primary" className="flex-1" disabled={!v.name.trim()} onClick={() => {
-          actions.upsertMenu({ id: v.id, name: v.name.trim(), category: v.category.trim() || "Other", price: parseFloat(v.priceTxt) || 0, station: v.station, active: v.active, stock: v.stockTxt === "" ? undefined : parseInt(v.stockTxt) || 0 });
+          actions.upsertMenu({ id: v.id, name: v.name.trim(), category: v.category.trim() || "Other", price: parseFloat(v.priceTxt) || 0, station: v.station, active: v.active, photo: v.photo, stock: v.stockTxt === "" ? undefined : parseInt(v.stockTxt) || 0 });
           onDone();
         }}>Save</Btn>
       </div>
@@ -239,8 +252,8 @@ function MenuForm({ m, cats, onDone, exists }: { m: MenuItem; cats: string[]; on
   );
 }
 
-const ROLE_TONE: Record<Role, "amber" | "violet" | "slate" | "mute"> = { owner: "amber", manager: "violet", cashier: "slate", waiter: "mute" };
-const ROLE_HINT: Record<Role, string> = { owner: "Everything", manager: "Sales, settings, voids", cashier: "Tables, history, payments", waiter: "Tables only" };
+const ROLE_TONE: Record<Role, "amber" | "violet" | "slate" | "mute"> = { owner: "amber", manager: "violet", cashier: "slate", waiter: "mute", setter: "amber", kitchen: "violet" };
+const ROLE_HINT: Record<Role, string> = { owner: "Everything", manager: "Sales, settings, voids", cashier: "Tables, history, payments", waiter: "Tables only", setter: "Rack and call requests", kitchen: "Food and drink orders" };
 
 function StaffSettings() {
   const d = useDB();
@@ -270,7 +283,7 @@ function StaffForm({ x, onDone, exists }: { x: Staff; onDone: () => void; exists
       <Field label="Name"><input autoFocus className={inputCls} value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
       <div>
         <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-mute">Role</div>
-        <div className="grid grid-cols-2 gap-2">{(["owner", "manager", "cashier", "waiter"] as Role[]).map((r) => (
+        <div className="grid grid-cols-2 gap-2">{(["owner", "manager", "cashier", "waiter", "setter", "kitchen"] as Role[]).map((r) => (
           <button key={r} type="button" onClick={() => setV({ ...v, role: r })} className={cx("rounded-xl border p-2.5 text-left transition", v.role === r ? "border-amber bg-amber/10" : "border-line")}><div className="text-sm font-semibold capitalize">{r}</div><div className="text-[11px] text-mute">{ROLE_HINT[r]}</div></button>
         ))}</div>
       </div>

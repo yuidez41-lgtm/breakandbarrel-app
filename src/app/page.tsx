@@ -1,11 +1,13 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { BarChart3, CalendarDays, History as HistoryIcon, LogOut, Settings as Cog, TabletSmartphone, Tv, UtensilsCrossed, Vault, type LucideIcon } from "lucide-react";
+import { BarChart3, ChefHat, CalendarDays, History as HistoryIcon, LogOut, Settings as Cog, TabletSmartphone, Tv, UtensilsCrossed, Vault, type LucideIcon } from "lucide-react";
 import { dayKey, loginPin, logout, useDB } from "@/lib/store";
 import { useUser } from "@/lib/useUser";
 import { beep, cx, PinPad, Toast, useNow } from "@/components/ui";
 import { Ball, Logo, LogoMark, LogoNeon } from "@/components/Logo";
 import Floor from "@/components/Floor";
+import SetterBoard from "@/components/SetterBoard";
+import StationBoard from "@/components/StationBoard";
 import History from "@/components/History";
 import Sales from "@/components/Sales";
 import Settings from "@/components/Settings";
@@ -15,14 +17,20 @@ import Reservations from "@/components/Reservations";
 import Shift from "@/components/Shift";
 import { SyncBadge } from "@/components/SyncRunner";
 import { FEATURES } from "@/lib/features";
+import StaffAlerts, { AlertsToggle } from "@/components/StaffAlerts";
+import { vibrate } from "@/lib/alerts";
 import type { Role } from "@/lib/types";
 
 type NavItem = { id: string; label: string; Icon: LucideIcon | typeof Ball; roles: Role[]; show?: boolean };
 const ALL: Role[] = ["owner", "manager", "cashier", "waiter"];
+const SET: Role[] = ["setter"];
+const COOK: Role[] = ["kitchen"];
 const STAFF: Role[] = ["owner", "manager", "cashier"];
 const BOSS: Role[] = ["owner", "manager"];
 const NAV: NavItem[] = [
   { id: "floor", label: "Tables", Icon: Ball, roles: ALL },
+  { id: "setter", label: "Racks", Icon: Ball, roles: SET },
+  { id: "kitchen", label: "Kitchen", Icon: ChefHat, roles: COOK },
   { id: "orders", label: "Orders", Icon: UtensilsCrossed, roles: ALL, show: FEATURES.orders },
   { id: "book", label: "Bookings", Icon: CalendarDays, roles: STAFF, show: FEATURES.bookings },
   { id: "shift", label: "Shift", Icon: Vault, roles: STAFF, show: FEATURES.shift },
@@ -31,6 +39,7 @@ const NAV: NavItem[] = [
   { id: "settings", label: "Settings", Icon: Cog, roles: BOSS },
 ];
 const SCREENS = [
+  { href: "/kitchen", label: "Kitchen screen", Icon: ChefHat },
   { href: "/tv", label: "TV wall", Icon: Tv },
   { href: "/kiosk?preview=1", label: "Table menu", Icon: TabletSmartphone },
 ];
@@ -52,6 +61,7 @@ function useTabletAlert(on: boolean) {
     const tableId = d.sessions.find((s) => s.id === o.sessionId)?.tableId ?? d.tabs.find((t) => t.id === o.tabId)?.tableId;
     setMsg(`New tablet order: ${d.tables.find((t) => t.id === tableId)?.name ?? "a table"}`);
     if (d.settings.soundOn) beep(3);
+    vibrate();
   }, [d, on]);
   useEffect(() => {
     if (!msg) return;
@@ -69,7 +79,7 @@ export default function Home() {
   const [err, setErr] = useState("");
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
-  const alert = useTabletAlert(!!user);
+  const orderAlert = useTabletAlert(!!user);
 
   if (!ready) return <main className="min-h-dvh bg-night" />;
   if (!user) {
@@ -86,7 +96,7 @@ export default function Home() {
   }
 
   const nav = NAV.filter((n) => n.show !== false && n.roles.includes(user.role));
-  const cur = nav.find((n) => n.id === page) ? page : "floor";
+  const cur = nav.find((n) => n.id === page) ? page : nav[0]?.id ?? "floor";
 
   const today = dayKey(now);
   const badges: Record<string, number> = {
@@ -136,6 +146,7 @@ export default function Home() {
             <div className="num font-display text-2xl font-black">{new Date(now).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })}</div>
             <div className="text-xs text-mute">{new Date(now).toLocaleDateString("en-PH", { weekday: "long", month: "short", day: "numeric" })}</div>
           </div>
+          <AlertsToggle short className="w-full" />
           <SyncBadge className="w-full justify-center text-center !text-[10px] xl:!text-xs" />
           <button onClick={signOut} title="Switch user" aria-label={`Signed in as ${user.name}. Switch user`} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-surface p-2 transition hover:bg-surface2 xl:justify-start">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber font-display font-black text-night">{user.name.slice(0, 1).toUpperCase()}</span>
@@ -151,7 +162,8 @@ export default function Home() {
       {/* ---------- phone top bar ---------- */}
       <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-line bg-night/90 px-4 backdrop-blur md:hidden">
         <button onClick={() => setPage("floor")} aria-label={d.settings.businessName}><LogoMark size={36} /></button>
-        <SyncBadge className="ml-auto" />
+        <AlertsToggle className="ml-auto" short />
+        <SyncBadge />
         <button onClick={signOut} aria-label={`Signed in as ${user.name}. Switch user`} className="flex h-10 items-center gap-2 rounded-xl bg-surface px-3">
           <span className="text-sm font-bold">{user.name}</span><LogOut size={15} className="text-mute" />
         </button>
@@ -159,6 +171,8 @@ export default function Home() {
 
       <main className="p-4 pb-28 md:pb-8 lg:px-6 lg:pt-6">
         {cur === "floor" && <Floor />}
+        {cur === "setter" && <SetterBoard />}
+        {cur === "kitchen" && <StationBoard />}
         {cur === "orders" && <Orders />}
         {cur === "book" && <Reservations />}
         {cur === "shift" && <Shift />}
@@ -175,7 +189,8 @@ export default function Home() {
           </button>
         ))}
       </nav>
-      <Toast msg={alert} />
+      <Toast msg={orderAlert} />
+      <StaffAlerts user={user} />
     </div>
   );
 }

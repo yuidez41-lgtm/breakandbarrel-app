@@ -71,9 +71,9 @@ export function overtimeMins(over: number, roundTo: number, grace: number) {
   return roundTo > 1 ? Math.ceil(x / roundTo - 1e-9) * roundTo : Math.ceil(x - 1e-9);
 }
 
-/** How much play time a payment buys, in whole steps (default 30 min). Never below the plan minimum when it can cover it. */
+/** How much play time a payment buys, in the plan's steps (1 = to the minute). Never below the plan minimum when it can cover it. */
 export function minsForAmount(amount: number, plan: { hourlyRate: number; roundingMins: number }) {
-  const step = plan.roundingMins > 1 ? plan.roundingMins : 30;
+  const step = Math.max(1, plan.roundingMins);
   const mins = (amount / plan.hourlyRate) * 60;
   return Math.floor(mins / step + 1e-9) * step;
 }

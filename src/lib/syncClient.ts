@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import { applyOps, type Op } from "./sync";
 import { applyRemote, getDB, replaceDB, setOpsHandler } from "./store";
 import { setClockOffset } from "./clock";
+import { alertsOn } from "./alerts";
 import type { DB } from "./types";
 
 const OUTBOX = "bb-outbox-v2";
@@ -95,7 +96,8 @@ const touch = () => { busyUntil = Date.now() + 120_000; };
 async function poll() {
   clearTimeout(timer);
   const mine = ++round;
-  if (!document.hidden) {
+  // staff phones with alerts on keep listening in the background, so a call still reaches them
+  if (!document.hidden || alertsOn()) {
     if (!synced) await handshake();
     else if (await flush()) {
       try {
@@ -113,7 +115,7 @@ async function poll() {
     }
   }
   // quick while the shop is busy, slower when nothing happens, to stay inside free hosting limits
-  if (mine === round) timer = setTimeout(() => void poll(), !synced ? 5000 : Date.now() < busyUntil ? 3000 : 8000);
+  if (mine === round) timer = setTimeout(() => void poll(), !synced ? 5000 : document.hidden ? 10000 : Date.now() < busyUntil ? 3000 : 8000);
 }
 
 function connect() {

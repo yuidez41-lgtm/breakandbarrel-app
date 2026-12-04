@@ -4,6 +4,7 @@ import type { LucideIcon } from "lucide-react";
 import { Ban, UtensilsCrossed, CalendarClock, Circle, Hourglass, Pause, Play, Receipt, TriangleAlert, AlarmClock, Search } from "lucide-react";
 import { useDB, activeSessionFor, ordersFor, actions, computeCharges } from "@/lib/store";
 import { fmtDur, fmtMins, fmtTime, peso, playedMs, sessionState, prepaidLeftMs, overtime, type TableState } from "@/lib/billing";
+import { CALL_LABEL, openCalls } from "@/lib/calls";
 import type { DB, TableDef } from "@/lib/types";
 import { cx, useNow, beep } from "./ui";
 import TableSheet from "./TableSheet";
@@ -59,8 +60,14 @@ export function MiniTable({ n, state, big }: { n: number; state: TableState; big
 export function TableCard({ d, t, now, onOpen }: { d: DB; t: TableDef; now: number; onOpen?: () => void }) {
   const { s, state } = tableView(d, t, now);
   const meta = STATE_META[state];
-  const orders = s ? ordersFor(d, { sessionId: s.id }) : [];
-  const orderCount = orders.flatMap((o) => o.items.filter((i) => !i.voided)).reduce((a, i) => a + i.qty, 0);
+  // a guest can order on the tablet before the clock starts: that waits on a tab for this table
+  const waiting = !s ? d.tabs.find((x) => x.tableId === t.id && x.status === "open") : undefined;
+  const orders = s ? ordersFor(d, { sessionId: s.id }) : waiting ? ordersFor(d, { tabId: waiting.id }) : [];
+  const live = orders.flatMap((o) => o.items.filter((i) => !i.voided));
+  const orderCount = live.reduce((a, i) => a + i.qty, 0);
+  const calls = openCalls([t]);
+  const readyCount = live.filter((i) => i.status === "ready").reduce((a, i) => a + i.qty, 0);
+  const waitingDue = waiting ? computeCharges(d, { tabId: waiting.id }, now).subtotal : 0;
   const plan = d.ratePlans.find((p) => p.id === t.ratePlanId);
   const prepaid = !!s && s.mode === "prepaid" && state !== "checkout";
   const ot = s ? overtime(s, now) : null;
@@ -84,9 +91,16 @@ export function TableCard({ d, t, now, onOpen }: { d: DB; t: TableDef; now: numb
       onClick={onOpen}
       className={cx(
         "group relative flex min-h-[15.5rem] flex-col overflow-hidden rounded-3xl border-2 bg-surface p-2.5 text-left transition duration-150 hover:-translate-y-0.5 hover:bg-surface2 active:scale-[.98]",
-        state === "available" ? "border-line" : meta.ring
+        state === "available" ? (waiting ? "border-amber" : "border-line") : meta.ring
       )}
     >
+      {(calls.length > 0 || readyCount > 0 || live.length > 0) && (
+        <span className="absolute inset-x-2 top-2 z-10 flex flex-col items-start gap-1">
+          {calls.map((c) => <span key={c.kind} className={cx("rounded-full px-2.5 py-1 text-[11px] font-black", c.by ? "bg-surface2 text-ink" : "pulse-soft bg-ember text-white")}>{CALL_LABEL[c.kind]}{c.by ? `: ${c.by}` : ""}</span>)}
+          {live.length > 0 && <span className="inline-flex items-center gap-1 rounded-full bg-night/85 px-2.5 py-1 text-[11px] font-black text-amber"><UtensilsCrossed size={11} />{orderCount} ordered</span>}
+          {readyCount > 0 && <span className="rounded-full bg-ok px-2.5 py-1 text-[11px] font-black text-night">{readyCount} ready to serve</span>}
+        </span>
+      )}
       <span className="relative block aspect-[240/130] w-full lg:aspect-auto lg:min-h-0 lg:flex-1">
         <PoolTable n={t.number} state={state} className="absolute inset-0 h-full w-full drop-shadow-[0_8px_10px_rgba(0,0,0,.5)] transition duration-200 group-hover:scale-[1.02]" />
       </span>
@@ -98,18 +112,22 @@ export function TableCard({ d, t, now, onOpen }: { d: DB; t: TableDef; now: numb
           <span className={cx("num block truncate text-[11px]", ot ? "font-bold text-danger" : "text-mute")}>{detail}</span>
         </span>
         <span className={cx("inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold", state === "overtime" ? "bg-danger text-white" : meta.chip)}>
-          <meta.Icon size={11} strokeWidth={2.6} />{meta.label}
+          <meta.Icon size={11} strokeWidth={2.6} /><span className="max-sm:hidden lg:max-2xl:hidden">{meta.label}</span>
         </span>
       </span>
 
       <span className="mt-1.5 flex min-h-9 items-center justify-between gap-2">
         {s ? (
           <>
-            <span className={cx("num font-display text-[1.35rem] font-black leading-none tracking-tight sm:text-2xl lg:text-[1.35rem] 2xl:text-[1.75rem]", state === "overtime" && "text-danger", state === "ending" && "text-ember", state === "paused" && "text-slate")}>{clock}</span>
+            <span className={cx("num font-display text-[1.35rem] font-black leading-none tracking-tight sm:text-2xl lg:text-[1.15rem] 2xl:text-[1.75rem]", state === "overtime" && "text-danger", state === "ending" && "text-ember", state === "paused" && "text-slate")}>{clock}</span>
             <span className="flex items-center gap-1.5">
-              {orderCount > 0 && <span className="inline-flex items-center gap-0.5 text-[11px] text-mute"><UtensilsCrossed size={11} />{orderCount}</span>}
               <span className="num font-display text-base font-black text-amber 2xl:text-lg">{total === 0 && s.prepaidPaid > 0 ? <span className="text-ok">PAID</span> : peso(total).replace(".00", "")}</span>
             </span>
+          </>
+        ) : waiting ? (
+          <>
+            <span className="text-sm font-black text-amber">To pay</span>
+            <span className="num font-display text-base font-black text-amber">{peso(waitingDue).replace(".00", "")}</span>
           </>
         ) : (
           <>
@@ -165,8 +183,9 @@ export default function Floor() {
   const views = d.tables.map((t) => ({ t, ...tableView(d, t, now) }));
   const isFree = (st: TableState) => st === "available" || st === "reserved" || st === "closed";
   const needs = (st: TableState) => st === "ending" || st === "overtime" || st === "checkout";
-  const counts = { all: views.length, busy: views.filter((v) => !isFree(v.state)).length, free: views.filter((v) => isFree(v.state)).length, attn: views.filter((v) => needs(v.state)).length };
-  const shown = views.filter((v) => (filter === "all" ? true : filter === "busy" ? !isFree(v.state) : filter === "free" ? isFree(v.state) : needs(v.state)));
+  const calling = (v: (typeof views)[number]) => openCalls([v.t]).length > 0;
+  const counts = { all: views.length, busy: views.filter((v) => !isFree(v.state)).length, free: views.filter((v) => isFree(v.state)).length, attn: views.filter((v) => needs(v.state) || calling(v)).length };
+  const shown = views.filter((v) => (filter === "all" ? true : filter === "busy" ? !isFree(v.state) : filter === "free" ? isFree(v.state) : needs(v.state) || calling(v)));
 
   return (
     <div>

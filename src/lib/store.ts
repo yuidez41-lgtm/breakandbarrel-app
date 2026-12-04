@@ -1,10 +1,11 @@
 "use client";
 import { useSyncExternalStore } from "react";
 import type {
-  DB, MenuItem, Order, OrderItem, Payment, PayMethod, Session, Bill, BillLine, Staff, RatePlan, Service,
+  CallKind, DB, MenuItem, Order, OrderItem, Payment, PayMethod, Session, Bill, BillLine, Staff, RatePlan, Service,
 } from "./types";
 import { seedDB } from "./seed";
 import { migrate } from "./migrate";
+import { callWait } from "./calls";
 import { fmtTime, liveItems, peso, playedMs, timeCharge } from "./billing";
 import { applyOps, diffDB, type Op } from "./sync";
 import { nowMs } from "./clock";
@@ -175,7 +176,7 @@ export const actions = {
       if (!s) return;
       if (s.mode === "open") {
         // moving from open time to a block: what they already owe (at least the plan minimum, in 30-min steps) plus the new block
-        const step = s.plan.roundingMins > 1 ? s.plan.roundingMins : 30;
+        const step = Math.max(1, s.plan.roundingMins);
         const played = Math.ceil(playedMs(s, nowMs()) / 60000 / step) * step;
         s.mode = "prepaid"; s.prepaidMins = Math.max(s.plan.minimumMins, played) + mins;
       }
@@ -282,6 +283,28 @@ export const actions = {
         if (qty > 0) putItem(d, target, item, qty, l.note, service, true);
       }
       log(d, "Tablet", "kiosk-order", t.name, service);
+    });
+  },
+  /** The guest presses a call button. Ignored while that call is open or was only just finished. */
+  callStaff(tableId: string, kind: CallKind) {
+    mutate((d) => {
+      const t = d.tables.find((x) => x.id === tableId);
+      const old = t?.calls?.[kind];
+      if (!t || (old && !old.doneAt) || callWait(old, nowMs()) > 0) return;
+      t.calls = { ...t.calls, [kind]: { at: nowMs() } };
+    });
+  },
+  takeCall(tableId: string, kind: CallKind, by: string) {
+    mutate((d) => {
+      const c = d.tables.find((x) => x.id === tableId)?.calls?.[kind];
+      if (c && !c.doneAt && !c.by) c.by = by;
+    });
+  },
+  /** Answered by staff, or cancelled by the guest. */
+  endCall(tableId: string, kind: CallKind) {
+    mutate((d) => {
+      const c = d.tables.find((x) => x.id === tableId)?.calls?.[kind];
+      if (c && !c.doneAt) c.doneAt = nowMs();
     });
   },
   setItemService(orderItemId: string, service: Service) {

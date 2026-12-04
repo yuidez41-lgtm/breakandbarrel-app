@@ -33,9 +33,11 @@ export function seedDB(): DB {
       { id: "s2", name: "Manager", role: "manager", pin: "2222" },
       { id: "s3", name: "Cashier", role: "cashier", pin: "1111" },
       { id: "s4", name: "Waiter", role: "waiter", pin: "3333" },
+      { id: "s-setter", name: "Setter", role: "setter", pin: "4444" },
+      { id: "s-kitchen", name: "Kitchen", role: "kitchen", pin: "5555" },
     ],
     ratePlans: [
-      { id: "rp-std", name: "Standard", hourlyRate: 150, minimumMins: 60, roundingMins: 30, graceMins: 5 },
+      { id: "rp-std", name: "Standard", hourlyRate: 150, minimumMins: 60, roundingMins: 1, graceMins: 0, v: 2 },
     ],
     tables,
     sessions: [],

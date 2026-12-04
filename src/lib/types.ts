@@ -1,4 +1,12 @@
-export type Role = "owner" | "manager" | "cashier" | "waiter";
+export type Role = "owner" | "manager" | "cashier" | "waiter" | "setter" | "kitchen";
+
+export type CallKind = "setter" | "waiter" | "bill";
+
+export interface TableCall {
+  at: number;
+  by?: string; // who said "I'm on it"
+  doneAt?: number; // finished or cancelled (kept for the anti-spam wait)
+}
 
 export interface Staff {
   id: string;
@@ -14,6 +22,7 @@ export interface RatePlan {
   minimumMins: number;
   roundingMins: number; // 1 = per minute
   graceMins: number;
+  v?: number; // 2 = already moved to per-minute billing
 }
 
 export interface TableDef {
@@ -25,6 +34,7 @@ export interface TableDef {
   reservedFor?: { name: string; time: string };
   closed?: boolean; // needs cleaning / out of service
   closedNote?: string;
+  calls?: Partial<Record<CallKind, TableCall>>; // buttons the guest pressed on the table tablet
 }
 
 export interface Pause {
@@ -90,6 +100,7 @@ export interface MenuItem {
   station: "bar" | "kitchen" | "none";
   stock?: number; // undefined = untracked
   active: boolean;
+  photo?: string; // small picture as a data URL
 }
 
 export type PayMethod = "cash" | "gcash" | "card";

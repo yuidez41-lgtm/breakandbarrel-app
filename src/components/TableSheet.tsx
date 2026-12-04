@@ -5,9 +5,11 @@ import { Play, Pause, Plus, ArrowLeftRight, Wine, RotateCcw, Square, CalendarClo
 import { useDB, actions, ordersFor, activeSessionFor, isManager, computeCharges } from "@/lib/store";
 import { minsForAmount, fmtDur, fmtMins, fmtTime, peso, playedMs, prepaidLeftMs, sessionState, isPaused, overtime } from "@/lib/billing";
 import { useUser } from "@/lib/useUser";
+import type { OrderItem } from "@/lib/types";
 import { Btn, cx, Field, inputCls, ManagerGate, Modal, useNow } from "./ui";
 import { STATE_META } from "./Floor";
 import OrderPanel from "./OrderPanel";
+import { CALL_LABEL, openCalls } from "@/lib/calls";
 import Checkout from "./Checkout";
 
 const START_BLOCKS = [60, 120, 180, 240]; // a table opens for at least 1 hour
@@ -37,7 +39,9 @@ export default function TableSheet({ tableId, onClose, startView = "main", custo
   const state = s ? sessionState(s, now) : t.closed ? "closed" : t.reservedFor ? "reserved" : "available";
   const meta = STATE_META[state];
 
-  if (view === "checkout" && coId) return <Checkout target={{ sessionId: coId }} onClose={() => setView("main")} onDone={onClose} />;
+  const waiting = !s ? d.tabs.find((x) => x.tableId === tableId && x.status === "open") : undefined;
+  const waitingItems = waiting ? ordersFor(d, { tabId: waiting.id }).flatMap((o) => o.items).filter((i) => !i.voided) : [];
+  if (view === "checkout" && coId) return <Checkout target={coId === waiting?.id ? { tabId: coId } : { sessionId: coId }} onClose={() => setView("main")} onDone={onClose} />;
   if (gate === "void" && s)
     return <ManagerGate user={user} title="Void session" onClose={() => setGate(null)} onOk={() => { setGate(null); setView("void"); setReason(""); }} />;
 
@@ -62,6 +66,23 @@ export default function TableSheet({ tableId, onClose, startView = "main", custo
         <span className={cx("inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-bold", meta.chip)}><meta.Icon size={15} />{meta.label}</span>
         <span className="text-sm text-mute">{t.group}</span>
       </div>
+
+      {openCalls([t]).map((c) => (
+        <div key={c.kind} className="mb-3 flex items-center justify-between gap-3 rounded-2xl border border-ember bg-ember/15 p-3">
+          <span className="font-bold text-ember">{CALL_LABEL[c.kind]} · {fmtTime(c.at)}{c.by ? ` · ${c.by} is on it` : ""}</span>
+          <Btn size="sm" onClick={() => actions.endCall(tableId, c.kind)}>Done</Btn>
+        </div>
+      ))}
+
+      {waiting && view === "main" && (
+        <div className="mb-5 rounded-2xl border border-amber/60 bg-amber/10 p-4">
+          <div className="mb-2 text-xs font-bold uppercase tracking-[.14em] text-amber">Ordered from the table tablet</div>
+          {waitingItems.map((i) => <OrderRow key={i.id} i={i} />)}
+          <div className="mt-2 flex items-baseline justify-between border-t border-line pt-2"><span className="font-semibold">To pay</span><span className="num font-display text-2xl font-black text-amber">{peso(computeCharges(d, { tabId: waiting.id }, now).subtotal)}</span></div>
+          <p className="mt-1 text-xs text-mute">Starting the clock moves this onto the table&apos;s bill.</p>
+          <Btn className="mt-3 w-full" onClick={() => { setCoId(waiting.id); setView("checkout"); }}><Receipt size={16} className="mr-1.5 inline -mt-0.5" />Take payment for the order only</Btn>
+        </div>
+      )}
 
       {/* ---------------- no session: start ---------------- */}
       {!s && view === "main" && !t.closed && (
@@ -133,7 +154,7 @@ export default function TableSheet({ tableId, onClose, startView = "main", custo
                 <div className="mt-1 flex justify-between"><span className="text-mute">Block price</span><b className="num text-amber">{peso((mins / 60) * plan.hourlyRate)}</b></div>
               </>
               : <div className="mt-1 flex justify-between"><span className="text-mute">First {fmtMins(plan.minimumMins)} (minimum)</span><b className="num">{peso((plan.minimumMins / 60) * plan.hourlyRate)}</b></div>}
-            {mode === "open" && <div className="mt-1 text-xs text-mute">After that, billed in {plan.roundingMins}-minute steps.</div>}
+            {mode === "open" && <div className="mt-1 text-xs text-mute">{plan.roundingMins <= 1 ? `After that, ${peso(plan.hourlyRate / 60)} per minute.` : `After that, billed in ${plan.roundingMins}-minute steps.`}</div>}
           </div>
 
           <Btn v="primary" size="lg" className="w-full" onClick={() => { actions.startSession(by, tableId, planId, mode, mins, customer.trim()); setCustomer(""); }}>
@@ -215,7 +236,7 @@ export default function TableSheet({ tableId, onClose, startView = "main", custo
             <Row k={`Table time (${fmtMins(charges?.minutes ?? 0)})`} v={peso(charges?.timeAmount ?? 0)} />
             {s.prepaidPaid > 0 && <div className="py-0.5 text-sm text-ok">{peso(s.prepaidPaid)} of table time already paid</div>}
             {ot && ot.charge > 0 && <Row k={`includes overtime (${ot.mins} min)`} v={peso(ot.charge)} sub />}
-            {items.map((i) => <Row key={i.id} k={`${i.qty} x ${i.name}${i.service === "takeout" ? " (take out)" : ""}`} v={peso(i.qty * i.price)} />)}
+            {items.map((i) => <OrderRow key={i.id} i={i} />)}
             {FEATURES.orders && items.length === 0 && <div className="py-1 text-sm text-mute">No food or drinks ordered.</div>}
             <div className="mt-2 flex items-baseline justify-between border-t border-line pt-2">
               <span className="font-semibold">Total</span>
@@ -304,6 +325,18 @@ export default function TableSheet({ tableId, onClose, startView = "main", custo
         </div>
       )}
     </Modal>
+  );
+}
+
+function OrderRow({ i }: { i: OrderItem }) {
+  const tone = { new: "bg-surface2 text-mute", preparing: "bg-amber/15 text-amber", ready: "bg-ok text-night", served: "bg-surface2 text-mute" }[i.status];
+  const label = { new: "Not sent", preparing: "Preparing", ready: "Ready", served: "Served" }[i.status];
+  return (
+    <div className="flex items-center justify-between gap-2 py-1 text-sm">
+      <span className="min-w-0 flex-1 text-ink/90">{i.qty} x {i.name}{i.service === "takeout" ? " (take out)" : ""}{i.note && <span className="block text-xs text-ember">{i.note}</span>}</span>
+      {i.station !== "none" && <span className={cx("rounded-full px-2 py-0.5 text-[10px] font-bold", tone)}>{label}</span>}
+      <span className="num w-20 text-right font-semibold">{peso(i.qty * i.price)}</span>
+    </div>
   );
 }
 

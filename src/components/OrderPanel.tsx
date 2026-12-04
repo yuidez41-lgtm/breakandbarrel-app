@@ -7,6 +7,7 @@ import { useUser } from "@/lib/useUser";
 import type { OrderItem, Service } from "@/lib/types";
 import { Btn, Chip, cx, ManagerGate, Modal, inputCls } from "./ui";
 import { catIcon } from "./menuIcons";
+import { FoodArt } from "./FoodArt";
 
 type Target = { sessionId?: string; tabId?: string };
 
@@ -164,7 +165,7 @@ export default function OrderPanel({ target, compact }: { target: Target; compac
               >
                 <div className="flex items-start justify-between gap-2">
                   <span className="flex min-w-0 items-start gap-2.5">
-                    {(() => { const Ic = catIcon(m.category); return <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber/12 text-amber"><Ic size={19} strokeWidth={1.7} /></span>; })()}
+                    <FoodArt item={m} className="h-11 w-11 shrink-0 rounded-xl" />
                     <span className="font-semibold leading-snug">{m.name}</span>
                   </span>
                   {n > 0 && <span className="num grid h-6 min-w-6 shrink-0 place-items-center rounded-full bg-amber px-1.5 text-xs font-black text-night">{n}</span>}

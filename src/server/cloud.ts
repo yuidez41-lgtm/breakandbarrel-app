@@ -7,8 +7,16 @@ import type { DB, OrderItem } from "@/lib/types";
 import { COLLS, applyOps, type Op } from "@/lib/sync";
 import { migrate } from "@/lib/migrate";
 
-const url = () => (process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || "").replace(/\/$/, "");
-const token = () => process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || "";
+// the Vercel integration may put its own prefix in front of these names (e.g. STORAGE_KV_REST_API_URL)
+const env = (...ends: string[]) => {
+  for (const end of ends) {
+    const name = process.env[end] ? end : Object.keys(process.env).find((k) => k.endsWith("_" + end) && process.env[k]);
+    if (name) return process.env[name]!;
+  }
+  return "";
+};
+const url = () => env("UPSTASH_REDIS_REST_URL", "KV_REST_API_URL").replace(/\/$/, "");
+const token = () => env("UPSTASH_REDIS_REST_TOKEN", "KV_REST_API_TOKEN");
 export const cloudMode = () => !!(url() && token());
 
 const REC = "bb:rec", SEQ = "bb:seq", LOG = "bb:log";

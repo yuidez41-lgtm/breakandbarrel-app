@@ -5,11 +5,22 @@ Offline-first installable web app (Next.js 15 + TypeScript + Tailwind) for Break
 ## What is switched on
 Tables, Orders and Bookings are on; Shift is off (flags in `src/lib/features.ts`). Navigation is a sidebar on tablets and computers, a bottom bar on phones.
 
+## Time charge
+At least 1 hour (₱150), then by the minute (₱2.50), with no free minutes. Editable per rate plan in Settings.
+
+## Setter and kitchen
+- Setter (racks the balls) signs in and sees only the tables calling for them and the tables in play.
+- `/kitchen` is a full-screen order board for the kitchen (Food), with a Drinks tab (`/kitchen?station=bar`). The kitchen login shows the same board.
+- Table tablets have call buttons (rack, waiter, bill). Each can be used again only after 1 minute; orders are at least 20 seconds apart. Menu items show a photo only if one is added in Settings > Menu.
+
+## Staff alerts
+A call shows a card on the signed-in waiter, cashier and manager devices (rack calls: setter, cashier, manager) and rings until someone taps "I'm on it"; the guest then sees who is coming. Orders marked ready also alert them. Tap "Turn on alerts" on each phone for vibration and notifications. The app must stay open (it can be in the background; some phones still put it to sleep). iPhones do not vibrate for web apps.
+
 ## Table tablets (`/kiosk`)
 Open `/kiosk` on the tablet and pick its table once (or open `/kiosk?table=3`). Guests choose Dine in or Take out and order; the order goes straight to the bar and kitchen queue and the staff screen beeps. If the table clock has not started, the order waits as a tablet tab and moves onto the session when it starts. To leave the menu: press and hold the logo, then enter a manager PIN. Use the tablet's screen pinning so guests cannot leave the page. Note: a tablet holds a copy of the shop data, like any other synced device.
 
 ## Sync on Vercel
-Vercel needs a store to share data between devices:
+Vercel needs a store to share data between devices (a custom name prefix on the store variables is fine):
 1. Vercel project > Storage > add **Upstash Redis** (free plan) and connect it to the project.
 2. Settings > Environment Variables: add `BB_SYNC_KEY` (a long password). Without it, sync stays closed.
 3. Redeploy.
@@ -22,7 +33,7 @@ Devices check for changes every few seconds (slower when idle, paused when the s
     npm run dev      # http://localhost:3100 (see .claude/launch.json) or default :3000
     npm run build && npm start
 
-Demo PINs: owner 1234 · manager 2222 · cashier 1111 · waiter 3333 (change in Settings > Staff).
+Demo PINs: owner 1234 · manager 2222 · cashier 1111 · waiter 3333 · setter 4444 · kitchen 5555 (change in Settings > Staff).
 
 ## What's built (Phase 1 MVP)
 - Floor with 10 live table timers (open time / prepaid blocks, pause, extend, transfer, end, void), ending-soon + overtime states, sound alerts at 10/5 min
