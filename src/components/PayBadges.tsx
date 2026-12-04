@@ -17,14 +17,12 @@ const box = "inline-flex h-8 items-center justify-center gap-1 rounded-md bg-whi
 
 /** The familiar payment marks, drawn as small badges. */
 export function Mark({ id, className }: { id: string; className?: string }) {
+  // the GCash logo itself (public/brand/gcash.svg, from Wikimedia Commons "File:GCash logo.svg"); it is made for a white ground
   if (id === "gcash")
     return (
-      <span className={cx(box, "!gap-1.5 !bg-[#007dfe] text-white", className)}>
-        <svg viewBox="0 0 27 24" className="h-[1.35em] w-auto" fill="none" stroke="currentColor" strokeLinecap="round" aria-hidden>
-          <path d="M15.2 7.4A6.5 6.5 0 1 0 16.5 12H11" strokeWidth="3.2" strokeLinejoin="round" />
-          <path d="M18.4 5.8a10 10 0 0 1 0 12.4M21.8 3a14.2 14.2 0 0 1 0 18" strokeWidth="2.1" />
-        </svg>
-        GCash
+      <span className={cx(box, "min-w-0 max-w-full", className)}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/gcash.svg" alt="GCash" className="h-[1.2em] w-auto min-w-0 max-w-full object-contain" />
       </span>
     );
   if (id === "visa") return <span className={cx(box, "italic tracking-wide text-[#1a1f71]", className)}>VISA</span>;
