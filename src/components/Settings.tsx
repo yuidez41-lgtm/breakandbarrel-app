@@ -97,6 +97,9 @@ function Business() {
         </Card>
         <ConnectDevice />
         <SyncPanel />
+        <Card title="Backup" hint="Every record in one file. It contains staff sign-in details, so keep it private.">
+          <BackupButton />
+        </Card>
         <Card title="Danger zone" hint="Clear test sales before opening for real, or reset everything back to the sample data.">
           <div className="flex flex-wrap gap-2"><ClearSalesButton /><ResetButton /></div>
         </Card>
@@ -158,6 +161,18 @@ function Payments() {
       )}
     </div>
   );
+}
+
+function BackupButton() {
+  const d = useDB();
+  const save = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: "application/json" }));
+    a.download = `break-and-barrel-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  return <Btn onClick={save}>Download backup</Btn>;
 }
 
 function ClearSalesButton() {

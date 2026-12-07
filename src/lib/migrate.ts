@@ -2,6 +2,8 @@ import type { DB } from "./types";
 
 /** Brings saved data up to the shop's current rules. Safe to run any number of times. */
 export function migrate(d: DB): DB {
+  d.ingredients ??= [];
+  d.stockMoves ??= [];
   // tables open for at least 1 hour, then 30-minute steps (older data had a 30-minute minimum)
   for (const p of d.ratePlans) {
     const seeded = p.id === "rp-std";

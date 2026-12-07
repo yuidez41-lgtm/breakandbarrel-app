@@ -77,6 +77,11 @@ export interface OrderItem {
   service?: Service; // unset = dine in
   billId?: string; // already paid on this bill
   kiosk?: boolean; // ordered by the guest on the table tablet
+  used?: [string, number][]; // ingredient and quantity for one serving, as the recipe was then
+  cost?: number; // cost of one serving at the time
+  sentAt?: number; // reached the bar or kitchen
+  readyAt?: number;
+  servedAt?: number;
 }
 
 export interface Tab {
@@ -104,6 +109,34 @@ export interface MenuItem {
   active: boolean;
   photo?: string; // small picture as a data URL
   soldOut?: boolean;
+  cost?: number; // what one costs the shop, when there is no recipe
+  recipe?: RecipeLine[]; // what one serving takes out of stock
+}
+
+export interface RecipeLine {
+  ingredientId: string;
+  qty: number; // in the ingredient's unit
+}
+
+export interface Ingredient {
+  id: string;
+  name: string;
+  unit: string; // pc, g, ml, bottle ...
+  cost: number; // peso per unit
+  low?: number; // warn at or below this
+}
+
+export type StockMoveType = "opening" | "delivery" | "waste" | "spill" | "expired" | "staff" | "count";
+
+export interface StockMove {
+  id: string;
+  at: number;
+  ingredientId: string;
+  type: StockMoveType;
+  qty: number; // + into stock, - out
+  cost: number; // peso per unit at that time
+  by: string;
+  note?: string;
 }
 
 export type PayMethod = "cash" | "gcash" | "card";
@@ -164,6 +197,8 @@ export interface Shift {
   countedCash?: number;
   expectedCash?: number;
   variance?: number;
+  countedGcash?: number; // what the GCash and card statements really show
+  countedCard?: number;
 }
 
 export interface Reservation {
@@ -220,4 +255,6 @@ export interface DB {
   shifts: Shift[];
   reservations: Reservation[];
   audit: AuditLog[];
+  ingredients: Ingredient[];
+  stockMoves: StockMove[];
 }

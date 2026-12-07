@@ -7,8 +7,9 @@
 import type { DB, OrderItem, Settings } from "./types";
 
 export const COLLS = [
-  "staff", "ratePlans", "tables", "sessions", "tabs", "orders", "menu", "bills", "shifts", "reservations", "audit",
+  "staff", "ratePlans", "tables", "sessions", "tabs", "orders", "menu", "bills", "shifts", "reservations", "audit", "ingredients", "stockMoves",
 ] as const;
+export const AUDIT_KEEP = 2000; // entries in the activity log
 export type Coll = (typeof COLLS)[number];
 
 export type Op =
@@ -78,7 +79,7 @@ export function applyOps(db: DB, ops: Op[]): DB {
       else o.items.push(op.v);
       continue;
     }
-    const list = db[op.c] as unknown as Rec[];
+    const list = ((db as unknown as Record<string, Rec[]>)[op.c] ??= []); // data saved before this list existed
     const i = list.findIndex((x) => x.id === op.id);
     if (op.v === null) {
       if (i >= 0) list.splice(i, 1);
@@ -91,7 +92,7 @@ export function applyOps(db: DB, ops: Op[]): DB {
     touched.add(op.c);
   }
   if (touched.has("bills")) db.bills.sort((a, b) => b.at - a.at);
-  if (touched.has("audit")) { db.audit.sort((a, b) => b.at - a.at); db.audit = db.audit.slice(0, 500); }
+  if (touched.has("audit")) { db.audit.sort((a, b) => b.at - a.at); db.audit = db.audit.slice(0, AUDIT_KEEP); }
   if (touched.has("shifts")) db.shifts.sort((a, b) => b.openedAt - a.openedAt);
   if (touched.has("tables")) db.tables.sort((a, b) => a.number - b.number);
   return db;

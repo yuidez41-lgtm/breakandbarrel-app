@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import { Camera, Pencil, Plus, Search } from "lucide-react";
 import { actions, useDB } from "@/lib/store";
+import { unitCost } from "@/lib/inventory";
 import { peso } from "@/lib/billing";
 import { toSmallPhoto } from "@/lib/photo";
 import type { MenuItem } from "@/lib/types";
@@ -103,12 +104,17 @@ export default function MenuEditor({ guard }: { guard?: (run: () => void) => voi
 function MenuForm({ m, cats, onDone, exists }: { m: MenuItem; cats: string[]; onDone: () => void; exists: boolean }) {
   const [v, setV] = useState({ ...m, stockTxt: m.stock === undefined ? "" : String(m.stock), priceTxt: exists ? String(m.price) : "" });
   const [error, setError] = useState("");
+  const d = useDB();
+  const [costTxt, setCostTxt] = useState(m.cost === undefined ? "" : String(m.cost));
+  const [recipe, setRecipe] = useState((m.recipe ?? []).map((r) => ({ ingredientId: r.ingredientId, qty: String(r.qty) })));
+  const lines = recipe.map((r) => ({ ingredientId: r.ingredientId, qty: parseFloat(r.qty) || 0 })).filter((r) => r.ingredientId && r.qty > 0);
+  const recipeCost = lines.length ? unitCost({ ...m, recipe: lines }, d.ingredients) : undefined;
   const [sure, setSure] = useState(false);
   const save = () => {
     if (!v.name.trim()) return setError("Type the name of the item.");
     const price = parseFloat(v.priceTxt);
     if (!Number.isFinite(price) || price < 0) return setError("Type a price.");
-    actions.upsertMenu({ id: v.id, name: v.name.trim(), category: v.category.trim() || "Other", price, station: v.station, active: v.active, soldOut: v.soldOut, photo: v.photo, stock: v.stockTxt === "" ? undefined : parseInt(v.stockTxt) || 0 });
+    actions.upsertMenu({ id: v.id, name: v.name.trim(), category: v.category.trim() || "Other", price, station: v.station, active: v.active, soldOut: v.soldOut, photo: v.photo, stock: v.stockTxt === "" ? undefined : parseInt(v.stockTxt) || 0, cost: costTxt.trim() === "" ? undefined : parseFloat(costTxt) || 0, recipe: lines.length ? lines : undefined });
     onDone();
   };
   const pill = (on: boolean) => cx("min-h-10 rounded-xl border px-3 text-sm font-semibold transition", on ? "border-amber bg-amber/10 text-amber" : "border-line text-mute hover:text-ink");
@@ -136,6 +142,25 @@ function MenuForm({ m, cats, onDone, exists }: { m: MenuItem; cats: string[]; on
         <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-mute">Prepared at</span>
         <div className="flex flex-wrap gap-1.5">{STATIONS.map((s) => <button key={s.id} type="button" onClick={() => setV({ ...v, station: s.id })} className={pill(v.station === s.id)}>{s.label}</button>)}</div>
       </div>
+      <div>
+        <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-mute">Recipe: what one serving uses</span>
+        {recipe.map((r, n) => (
+          <div key={n} className="mb-2 flex items-center gap-2">
+            <select aria-label="Stock item" className={cx(inputCls, "min-w-0 flex-1")} value={r.ingredientId} onChange={(e) => setRecipe(recipe.map((x, i) => (i === n ? { ...x, ingredientId: e.target.value } : x)))}>
+              <option value="">Choose a stock item</option>
+              {d.ingredients.map((g) => <option key={g.id} value={g.id}>{g.name} ({g.unit})</option>)}
+            </select>
+            <div className="w-24 shrink-0"><input aria-label="Quantity" className={inputCls} inputMode="decimal" placeholder="Qty" value={r.qty} onChange={(e) => setRecipe(recipe.map((x, i) => (i === n ? { ...x, qty: e.target.value } : x)))} /></div>
+            <button type="button" aria-label="Remove line" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-surface2" onClick={() => setRecipe(recipe.filter((_, i) => i !== n))}>×</button>
+          </div>
+        ))}
+        {d.ingredients.length === 0
+          ? <p className="text-xs text-mute">Add stock items on the Stock screen first.</p>
+          : <Btn size="sm" onClick={() => setRecipe([...recipe, { ingredientId: "", qty: "" }])}>Add ingredient</Btn>}
+      </div>
+      {recipeCost !== undefined
+        ? <p className="rounded-xl bg-night p-3 text-sm">Costs <b>{peso(recipeCost)}</b> to make, from the recipe.</p>
+        : <Field label="Cost to you (peso, for profit reports)"><input className={inputCls} inputMode="decimal" value={costTxt} onChange={(e) => setCostTxt(e.target.value)} /></Field>}
       <Field label="Stock left (leave blank if you do not count it)"><input className={inputCls} inputMode="numeric" value={v.stockTxt} onChange={(e) => setV({ ...v, stockTxt: e.target.value.replace(/\D/g, "") })} /></Field>
       <div className="flex flex-wrap gap-1.5">
         <button type="button" onClick={() => setV({ ...v, active: !v.active })} className={pill(v.active)}>{v.active ? "Shown on the menu" : "Hidden from the menu"}</button>

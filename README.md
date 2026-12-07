@@ -3,7 +3,7 @@
 Offline-first installable web app (Next.js 15 + TypeScript + Tailwind) for Break & Barrel Billiards and Resto Bar.
 
 ## What is switched on
-Tables, Orders and Bookings are on; Shift is off (flags in `src/lib/features.ts`). Navigation is a sidebar on tablets and computers, a bottom bar on phones.
+Tables, Orders, Bookings and Shift are on (flags in `src/lib/features.ts`). A shift must be open to take payment. Stock (recipes, wastage, variance) and Sales > Profit are included; see [docs/HANDOVER.md](docs/HANDOVER.md). Navigation is a sidebar on tablets and computers, a bottom bar on phones.
 
 ## Time charge
 At least 1 hour (₱150), then by the minute (₱2.50), with no free minutes. Editable per rate plan in Settings.

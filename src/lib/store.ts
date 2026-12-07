@@ -1,14 +1,15 @@
 "use client";
 import { useSyncExternalStore } from "react";
 import type {
-  CallKind, DB, MenuItem, Order, OrderItem, Payment, PayMethod, Session, Bill, BillLine, Staff, RatePlan, Service,
+  CallKind, DB, MenuItem, Order, OrderItem, Payment, PayMethod, Session, Bill, BillLine, Staff, RatePlan, Service, Ingredient, StockMoveType,
 } from "./types";
 import { seedDB } from "./seed";
 import { migrate } from "./migrate";
 import { passwordMatches, usernameOf } from "./password";
 import { callWait } from "./calls";
 import { fmtTime, liveItems, peso, playedMs, timeCharge } from "./billing";
-import { applyOps, diffDB, type Op } from "./sync";
+import { applyOps, AUDIT_KEEP, diffDB, type Op } from "./sync";
+import { MOVE_LABEL, stockLevels, unitCost, round } from "./inventory";
 import { nowMs } from "./clock";
 
 const KEY = "bb-db-v2";
@@ -126,7 +127,16 @@ function audit(actor: string, action: string, target: string, detail?: string) {
 }
 function log(d: DB, actor: string, action: string, target: string, detail?: string) {
   d.audit.unshift({ id: uid(), at: nowMs(), actor, action, target, detail });
-  d.audit = d.audit.slice(0, 500);
+  d.audit = d.audit.slice(0, AUDIT_KEEP);
+}
+/** Who is signed in on this device, for changes that are not tied to a table. */
+function actor(d: DB) {
+  return d.staff.find((x) => x.id === getAuthId())?.name ?? "Shared screen";
+}
+/** "price 70 → 80, name A → B" for the fields that changed. */
+function changes<T extends object>(before: T, after: T, fields: (keyof T & string)[]) {
+  return fields.filter((f) => JSON.stringify(before[f]) !== JSON.stringify(after[f]))
+    .map((f) => `${f} ${before[f] ?? "none"} → ${after[f] ?? "none"}`).join(", ");
 }
 
 /* ---------- selectors ---------- */
@@ -232,6 +242,14 @@ export const actions = {
     mutate((d) => {
       const s = d.sessions.find((x) => x.id === sessionId);
       if (!s) return;
+      // food already sent to be made was still used, even though the bill goes away
+      for (const i of ordersFor(d, { sessionId }).flatMap((o) => o.items)) {
+        if (i.status === "new" || !i.used) continue;
+        for (const [ingredientId, qty] of i.used) {
+          const cost = d.ingredients.find((x) => x.id === ingredientId)?.cost ?? 0;
+          d.stockMoves.push({ id: uid(), at: nowMs(), ingredientId, type: "waste", qty: -qty * i.qty, cost, by, note: `Voided session: ${i.name}` });
+        }
+      }
       d.sessions = d.sessions.filter((x) => x.id !== sessionId);
       d.orders = d.orders.filter((o) => o.sessionId !== sessionId);
       log(d, by, "void-session", s.tableId, reason);
@@ -324,7 +342,9 @@ export const actions = {
       for (const o of d.orders) {
         const i = o.items.find((x) => x.id === orderItemId);
         if (i) {
+          const was = i.qty;
           i.qty = Math.max(1, i.qty + delta);
+          if (i.qty < was) log(d, actor(d), "reduce-item", i.name, `${was} → ${i.qty}`);
           const mi = d.menu.find((x) => x.id === i.menuItemId);
           if (mi && mi.stock !== undefined) mi.stock = Math.max(0, mi.stock - delta);
         }
@@ -338,6 +358,7 @@ export const actions = {
         if (i) {
           const mi = d.menu.find((x) => x.id === i.menuItemId);
           if (mi && mi.stock !== undefined) mi.stock += i.qty;
+          log(d, actor(d), "remove-item", i.name, `${i.qty} before sending`);
           o.items = o.items.filter((x) => x.id !== orderItemId);
         }
       }
@@ -358,7 +379,12 @@ export const actions = {
     mutate((d) => {
       for (const o of d.orders) {
         const i = o.items.find((x) => x.id === orderItemId);
-        if (i) i.status = status;
+        if (!i) continue;
+        i.status = status;
+        const now = nowMs();
+        if (status === "preparing") i.sentAt ??= now;
+        if (status === "ready") i.readyAt ??= now;
+        if (status === "served") { i.readyAt ??= now; i.servedAt ??= now; }
       }
     });
   },
@@ -374,7 +400,7 @@ export const actions = {
     mutate((d) => {
       for (const o of d.orders)
         if ((target.sessionId && o.sessionId === target.sessionId) || (target.tabId && o.tabId === target.tabId))
-          for (const i of o.items) if (i.status === "new" && i.station !== "none") i.status = "preparing";
+          for (const i of o.items) if (i.status === "new" && i.station !== "none") { i.status = "preparing"; i.sentAt = nowMs(); }
     });
   },
 
@@ -394,12 +420,13 @@ export const actions = {
       log(d, by, "cash-move", "shift", `${amount} ${reason}`);
     });
   },
-  closeShift(by: string, countedCash: number) {
+  closeShift(by: string, countedCash: number, countedGcash?: number, countedCard?: number) {
     mutate((d) => {
       const s = openShift(d);
       if (!s) return;
       const r = shiftReport(d, s.id);
       s.closedAt = nowMs(); s.closedBy = by; s.countedCash = countedCash;
+      s.countedGcash = countedGcash; s.countedCard = countedCard;
       s.expectedCash = r.expectedCash; s.variance = Math.round((countedCash - r.expectedCash) * 100) / 100;
       log(d, by, "close-shift", "shift", `variance ${s.variance}`);
     });
@@ -455,6 +482,7 @@ export const actions = {
         if (t) t.status = "billed";
       }
       log(d, by, "checkout", c.label, `#${bill.no} ${total}`);
+      if (discAmt) log(d, by, "discount", c.label, `#${bill.no} ${discount.label} -${discAmt}`);
     });
     return bill;
   },
@@ -497,25 +525,85 @@ export const actions = {
 
   /* ---------- settings ---------- */
   patchSettings(p: Partial<DB["settings"]>) {
-    mutate((d) => void Object.assign(d.settings, p));
+    mutate((d) => {
+      const changed = Object.keys(p).filter((k) => JSON.stringify(d.settings[k as keyof DB["settings"]]) !== JSON.stringify(p[k as keyof DB["settings"]]));
+      Object.assign(d.settings, p);
+      if (changed.length) log(d, actor(d), "change-settings", changed.join(", "));
+    });
   },
   upsertRatePlan(p: RatePlan) {
     mutate((d) => {
       const i = d.ratePlans.findIndex((x) => x.id === p.id);
+      const what = i >= 0 ? changes(d.ratePlans[i], p, ["name", "hourlyRate", "minimumMins", "roundingMins", "graceMins"]) : "added";
       if (i >= 0) d.ratePlans[i] = p; else d.ratePlans.push(p);
+      if (what) log(d, actor(d), "change-rate", p.name, what);
     });
   },
   setTablePlan(tableId: string, planId: string) {
-    mutate((d) => { const t = d.tables.find((x) => x.id === tableId); if (t) t.ratePlanId = planId; });
+    mutate((d) => {
+      const t = d.tables.find((x) => x.id === tableId);
+      if (!t || t.ratePlanId === planId) return;
+      t.ratePlanId = planId;
+      log(d, actor(d), "change-rate", t.name, d.ratePlans.find((p) => p.id === planId)?.name);
+    });
   },
   upsertMenu(m: MenuItem) {
     mutate((d) => {
       const i = d.menu.findIndex((x) => x.id === m.id);
+      const old = d.menu[i];
+      const what = old ? changes(old, m, ["name", "price", "cost", "stock", "active"]) + (JSON.stringify(old.recipe ?? []) !== JSON.stringify(m.recipe ?? []) ? " recipe changed" : "") : `added at ${m.price}`;
       if (i >= 0) d.menu[i] = m; else d.menu.push(m);
+      if (what.trim()) log(d, actor(d), "change-menu", m.name, what.trim());
     });
   },
   deleteMenu(id: string) {
-    mutate((d) => { d.menu = d.menu.filter((x) => x.id !== id); });
+    mutate((d) => {
+      const m = d.menu.find((x) => x.id === id);
+      d.menu = d.menu.filter((x) => x.id !== id);
+      if (m) log(d, actor(d), "change-menu", m.name, "deleted");
+    });
+  },
+
+  /* ---------- stock ---------- */
+  /** New or changed ingredient; `starting` is only used when it is new. */
+  upsertIngredient(g: Ingredient, starting = 0) {
+    mutate((d) => {
+      const i = d.ingredients.findIndex((x) => x.id === g.id);
+      if (i >= 0) {
+        const what = changes(d.ingredients[i], g, ["name", "unit", "cost", "low"]);
+        d.ingredients[i] = g;
+        if (what) log(d, actor(d), "change-stock-item", g.name, what);
+      } else {
+        d.ingredients.push(g);
+        if (starting) d.stockMoves.push({ id: uid(), at: nowMs(), ingredientId: g.id, type: "opening", qty: starting, cost: g.cost, by: actor(d) });
+        log(d, actor(d), "change-stock-item", g.name, "added");
+      }
+    });
+  },
+  /** Refused while a recipe still uses it. */
+  deleteIngredient(id: string) {
+    mutate((d) => {
+      const g = d.ingredients.find((x) => x.id === id);
+      if (!g || d.menu.some((m) => m.recipe?.some((r) => r.ingredientId === id))) return;
+      d.ingredients = d.ingredients.filter((x) => x.id !== id);
+      log(d, actor(d), "change-stock-item", g.name, "deleted");
+    });
+  },
+  /**
+   * Delivery, wastage, spillage, expired or staff consumption: `qty` is the amount that came in or went out.
+   * For a stock count, `qty` is what was really counted; the difference is what gets recorded.
+   */
+  stockMove(ingredientId: string, type: StockMoveType, qty: number, note = "", newCost?: number) {
+    mutate((d) => {
+      const g = d.ingredients.find((x) => x.id === ingredientId);
+      if (!g || !Number.isFinite(qty) || qty < 0 || (qty === 0 && type !== "count")) return;
+      if (type === "delivery" && newCost !== undefined && newCost >= 0) g.cost = newCost;
+      const signed = type === "count" ? round(qty - (stockLevels(d).get(ingredientId) ?? 0))
+        : type === "delivery" || type === "opening" ? qty : -qty;
+      const by = actor(d);
+      d.stockMoves.push({ id: uid(), at: nowMs(), ingredientId, type, qty: signed, cost: g.cost, by, note: note.trim() || undefined });
+      log(d, by, "stock", g.name, `${MOVE_LABEL[type]} ${signed > 0 ? "+" : ""}${signed} ${g.unit}`);
+    });
   },
   renameCategory(from: string, to: string) {
     mutate((d) => { for (const m of d.menu) if (m.category === from) m.category = to; });
@@ -523,11 +611,24 @@ export const actions = {
   upsertStaff(s: Staff) {
     mutate((d) => {
       const i = d.staff.findIndex((x) => x.id === s.id);
+      const old = d.staff[i];
+      // passwords and PINs are never written into the log
+      const what = old
+        ? [changes(old, s, ["name", "role", "username"]), old.pin !== s.pin ? "PIN changed" : "", old.passHash !== s.passHash ? "password changed" : ""].filter(Boolean).join(", ")
+        : `added as ${s.role}`;
+      const by = actor(d);
       if (i >= 0) d.staff[i] = s; else d.staff.push(s);
+      if (what) log(d, by, "change-staff", s.name, what);
     });
   },
   deleteStaff(id: string) {
-    mutate((d) => { if (d.staff.length > 1) d.staff = d.staff.filter((x) => x.id !== id); });
+    mutate((d) => {
+      const s = d.staff.find((x) => x.id === id);
+      if (!s || d.staff.length <= 1) return;
+      const by = actor(d);
+      d.staff = d.staff.filter((x) => x.id !== id);
+      log(d, by, "change-staff", s.name, "removed");
+    });
   },
   patchTable(id: string, p: Partial<{ name: string; group: string; ratePlanId: string }>) {
     mutate((d) => { const t = d.tables.find((x) => x.id === id); if (t) Object.assign(t, p); });
@@ -541,8 +642,11 @@ export const actions = {
   /** Throws away trial sales and sessions before opening for real; menu, rates, tables, staff and settings stay. */
   clearSales() {
     const d = load();
+    // what is on the shelf now becomes the new starting stock, as the trial orders disappear
+    const level = stockLevels(d);
     const fresh: DB = {
       ...d,
+      stockMoves: d.ingredients.filter((g) => level.get(g.id)).map((g) => ({ id: uid(), at: nowMs(), ingredientId: g.id, type: "opening" as const, qty: level.get(g.id)!, cost: g.cost, by: actor(d) })),
       settings: { ...d.settings, nextBillNo: 1 },
       tables: d.tables.map((t) => ({ ...t, calls: undefined })),
       sessions: [], tabs: [], orders: [], bills: [], shifts: [], reservations: [], audit: [],
@@ -576,6 +680,8 @@ function putItem(
     o.items.push({
       id: uid(), menuItemId: item.id, name: item.name, qty, price: item.price, note: note || undefined,
       station: item.station, status, at: nowMs(), service: service === "takeout" ? "takeout" : undefined, kiosk: kiosk || undefined,
+      used: item.recipe?.length ? item.recipe.map((r): [string, number] => [r.ingredientId, r.qty]) : undefined,
+      cost: unitCost(item, d.ingredients), sentAt: status === "preparing" ? nowMs() : undefined,
     });
   }
   const mi = d.menu.find((x) => x.id === item.id);

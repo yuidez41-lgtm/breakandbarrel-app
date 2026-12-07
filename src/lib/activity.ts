@@ -69,6 +69,19 @@ export function describe(a: AuditLog, d: DB): Activity {
       const n = parseFloat(det) || 0;
       return { ...base, Icon: Banknote, title: n >= 0 ? "Cash in" : "Cash out", sub: `${peso(Math.abs(n))}${det.includes(" ") ? " · " + det.slice(det.indexOf(" ") + 1) : ""}`, tone: "mute", group: "staff" };
     }
+    case "discount":
+      return { ...base, Icon: Receipt, title: "Gave a discount", sub: `${a.target} · ${det}`, tone: "amber", group: "sales" };
+    case "remove-item":
+    case "reduce-item":
+      return { ...base, Icon: Ban, title: `${a.action === "remove-item" ? "Removed" : "Reduced"} ${a.target}`, sub: det, tone: "danger", group: "sales" };
+    case "stock":
+      return { ...base, Icon: Banknote, title: `Stock: ${a.target}`, sub: det, tone: "mute", group: "staff" };
+    case "change-menu":
+    case "change-rate":
+    case "change-staff":
+    case "change-settings":
+    case "change-stock-item":
+      return { ...base, Icon: RotateCcw, title: `Changed ${a.action.replace("change-", "").replace("-", " ")}: ${a.target}`, sub: det || undefined, tone: "slate", group: "staff" };
     default:
       return { ...base, Icon: a.action.includes("res") ? CalendarClock : Clock, title: `${a.action} ${a.target}`.trim(), sub: det || undefined, tone: "mute", group: "staff" };
   }

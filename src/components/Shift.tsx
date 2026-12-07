@@ -36,6 +36,12 @@ function ReportBody({ r }: { r: Report }) {
       <Row k="Cash in and out" v={(r.moves >= 0 ? "+" : "-") + peso(Math.abs(r.moves))} />
       <Row k="Expected cash in drawer" v={peso(r.expectedCash)} bold />
       {r.shift.countedCash !== undefined && <Row k="Counted" v={peso(r.shift.countedCash)} />}
+      {(["Gcash", "Card"] as const).map((m) => {
+        const seen = r.shift[`counted${m}`];
+        if (seen === undefined) return null;
+        const gap = Math.round((seen - r.pay[m === "Gcash" ? "gcash" : "card"]) * 100) / 100;
+        return <Row key={m} k={`${m === "Gcash" ? "GCash" : m} on the statement`} v={`${peso(seen)}${gap ? ` (${gap > 0 ? "over" : "short"} ${peso(Math.abs(gap))})` : " (matches)"}`} tone={gap ? "danger" : "ok"} />;
+      })}
       {v !== undefined && <Row k="Variance" v={v === 0 ? "Balanced" : (v > 0 ? "+" : "-") + peso(Math.abs(v))} tone={v === 0 ? "ok" : "danger"} />}
     </div>
   );
@@ -54,6 +60,8 @@ export default function Shift() {
   const [closing, setClosing] = useState(false);
   const [counts, setCounts] = useState<Record<number, number>>({});
   const [openId, setOpenId] = useState<string | null>(null);
+  const [gcash, setGcash] = useState("");
+  const [card, setCard] = useState("");
 
   const history = d.shifts.filter((s) => s.closedAt);
   const counted = DENOMS.reduce((a, n) => a + n * (counts[n] ?? 0), 0);
@@ -118,7 +126,7 @@ export default function Shift() {
                   )}
                 </Card>
                 <Card title="End of shift" hint="Count the drawer, compare with the expected cash, then close.">
-                  <Btn v="danger" size="lg" className="w-full" onClick={() => { setCounts({}); setClosing(true); }}><Lock size={18} className="mr-2 inline -mt-0.5" />Count cash and close shift</Btn>
+                  <Btn v="danger" size="lg" className="w-full" onClick={() => { setCounts({}); setGcash(""); setCard(""); setClosing(true); }}><Lock size={18} className="mr-2 inline -mt-0.5" />Count cash and close shift</Btn>
                 </Card>
               </div>
             </div>
@@ -173,7 +181,11 @@ export default function Shift() {
                 <Row k="Expected" v={peso(r.expectedCash)} />
                 <Row k="Counted" v={peso(counted)} />
                 <Row k={diff === 0 ? "Balanced" : diff > 0 ? "Over by" : "Short by"} v={peso(Math.abs(diff))} bold tone={diff === 0 ? "ok" : "danger"} />
-                <Btn v="danger" size="lg" className="mt-4 w-full" onClick={() => { actions.closeShift(by, counted); setClosing(false); }}>Close shift</Btn>
+                <div className="mt-3 space-y-2 border-t border-line pt-3">
+                  <Field label={`GCash received (app shows ${peso(r.pay.gcash)})`}><input className={inputCls} inputMode="decimal" placeholder="From the GCash history" value={gcash} onChange={(e) => setGcash(e.target.value)} /></Field>
+                  <Field label={`Card total (app shows ${peso(r.pay.card)})`}><input className={inputCls} inputMode="decimal" placeholder="From the terminal slip" value={card} onChange={(e) => setCard(e.target.value)} /></Field>
+                </div>
+                <Btn v="danger" size="lg" className="mt-4 w-full" onClick={() => { actions.closeShift(by, counted, gcash.trim() ? parseFloat(gcash) || 0 : undefined, card.trim() ? parseFloat(card) || 0 : undefined); setClosing(false); }}>Close shift</Btn>
                 <p className="mt-2 text-center text-xs text-mute">A variance is saved in the shift report.</p>
               </div>
             </div>

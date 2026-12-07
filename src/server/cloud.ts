@@ -4,7 +4,7 @@
  * A short log of changes lets devices fetch only what is new.
  */
 import type { DB, OrderItem } from "@/lib/types";
-import { COLLS, applyOps, type Op } from "@/lib/sync";
+import { AUDIT_KEEP, COLLS, applyOps, type Op } from "@/lib/sync";
 import { migrate } from "@/lib/migrate";
 import type { Staff } from "@/lib/types";
 import { databaseAllowed } from "./deploy";
@@ -83,8 +83,8 @@ function assemble(flat: string[]): { db: DB | null; staleAudit: string[] } {
   db.menu.sort((x, y) => x.category.localeCompare(y.category) || x.name.localeCompare(y.name));
   db.staff.sort((x, y) => x.id.localeCompare(y.id));
   db.ratePlans.sort((x, y) => x.id.localeCompare(y.id));
-  const staleAudit = db.audit.slice(500).map((x) => "audit:" + x.id);
-  db.audit = db.audit.slice(0, 500);
+  const staleAudit = db.audit.slice(AUDIT_KEEP).map((x) => "audit:" + x.id);
+  db.audit = db.audit.slice(0, AUDIT_KEEP);
   return { db: migrate(db), staleAudit };
 }
 

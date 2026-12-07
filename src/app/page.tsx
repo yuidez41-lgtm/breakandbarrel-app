@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ChefHat, LogOut, TabletSmartphone, Tv, Vault, WifiOff, type LucideIcon } from "lucide-react";
+import { ChefHat, LogOut, Package, TabletSmartphone, Tv, Vault, WifiOff, type LucideIcon } from "lucide-react";
 import { IconBookings, IconHistory, IconMore, IconOrders, IconSales, IconSettings, IconTables } from "@/components/NavIcons";
 import { dayKey, logout, useDB } from "@/lib/store";
 import Login from "@/components/Login";
@@ -18,6 +18,7 @@ import Settings from "@/components/Settings";
 import Orders, { pendingCount } from "@/components/Orders";
 import Reservations from "@/components/Reservations";
 import Shift from "@/components/Shift";
+import Stock from "@/components/Stock";
 import { SyncBadge } from "@/components/SyncRunner";
 import { FEATURES } from "@/lib/features";
 import StaffAlerts, { AlertsToggle } from "@/components/StaffAlerts";
@@ -37,6 +38,7 @@ const NAV: NavItem[] = [
   { id: "orders", label: "Orders", Icon: IconOrders, roles: ALL, show: FEATURES.orders },
   { id: "book", label: "Bookings", Icon: IconBookings, roles: STAFF, show: FEATURES.bookings },
   { id: "shift", label: "Shift", Icon: Vault, roles: STAFF, show: FEATURES.shift },
+  { id: "stock", label: "Stock", Icon: Package, roles: ["owner", "manager", "kitchen"], show: FEATURES.orders },
   { id: "history", label: "History", Icon: IconHistory, roles: STAFF },
   { id: "sales", label: "Sales", Icon: IconSales, roles: BOSS },
   { id: "settings", label: "Settings", Icon: IconSettings, roles: BOSS },
@@ -102,7 +104,7 @@ export default function Home() {
   };
   const signOut = () => { setPage("floor"); logout(); };
   // a phone shows the four most used screens; the rest sit under "More"
-  const PHONE = ["floor", "orders", "book", "sales", "history", "setter", "kitchen", "settings", "shift"];
+  const PHONE = ["floor", "orders", "book", "sales", "history", "setter", "kitchen", "settings", "shift", "stock"];
   const tabs = [...nav].sort((a, b) => PHONE.indexOf(a.id) - PHONE.indexOf(b.id)).slice(0, 4);
   const extra = nav.filter((n) => !tabs.includes(n));
 
@@ -184,6 +186,7 @@ export default function Home() {
         {cur === "orders" && <Orders />}
         {cur === "book" && <Reservations />}
         {cur === "shift" && <Shift />}
+        {cur === "stock" && <Stock />}
         {cur === "history" && <History />}
         {cur === "sales" && <Sales />}
         {cur === "settings" && <Settings />}
