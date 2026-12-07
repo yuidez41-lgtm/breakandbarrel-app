@@ -7,6 +7,8 @@ import { Btn, cx, inputCls, useNow } from "./ui";
 import { LogoNeon } from "./Logo";
 import PoolTable from "./PoolTable";
 import { FieldError } from "./pickers";
+import { only } from "@/lib/input";
+import HumanCheck from "./HumanCheck";
 
 const WAIT_MS = 30_000; // after five wrong tries
 
@@ -22,6 +24,10 @@ export default function Login({ onDone }: { onDone: () => void }) {
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [setup, setSetup] = useState(false);
+  const [needCode, setNeedCode] = useState(false);
+  const [code, setCode] = useState("");
+  const [human, setHuman] = useState("");
+  const [round, setRound] = useState(0); // each check works once, so a new one is made after every try
   const wait = Math.max(0, Math.ceil((until - now) / 1000));
   const locked = sync.state === "locked";
 
@@ -40,7 +46,10 @@ export default function Login({ onDone }: { onDone: () => void }) {
       // a device that is not connected yet asks the server, which checks the account and connects it
       const state = await waitForSync((s) => s !== "connecting", 8000);
       if (state === "locked") {
-        const problem = await pairDevice(username, password);
+        const problem = await pairDevice(username, password, code, human);
+        setHuman("");
+        setRound((n) => n + 1);
+        if (problem && typeof problem === "object") { setNeedCode(true); setCode(""); setError(problem.error); return; }
         if (problem) { refuse(problem); return; }
       }
       if (loginUser(username, password)) onDone();
@@ -80,6 +89,14 @@ export default function Login({ onDone }: { onDone: () => void }) {
                 <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? "Hide password" : "Show password"} className="absolute right-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-lg text-mute hover:text-ink">{show ? <EyeOff size={18} /> : <Eye size={18} />}</button>
               </span>
             </label>
+            {needCode && (
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-bold uppercase tracking-[.14em] text-mute">6-digit code</span>
+                <input autoFocus className={cx(inputCls, "num min-h-14 px-4 text-center text-2xl tracking-[.4em]")} inputMode="numeric" autoComplete="one-time-code" maxLength={6} onInput={only.whole} value={code} onChange={(e) => { setCode(e.target.value); setError(""); }} />
+                <span className="mt-1.5 block text-xs text-mute">Open your authenticator app and type the code for Break &amp; Barrel. Lost your phone? Ask the owner to reset it.</span>
+              </label>
+            )}
+            {locked && <HumanCheck key={round} onToken={setHuman} />}
             <FieldError>{error ? (wait ? `${error} Try again in ${wait}s.` : error) : ""}</FieldError>
             <Btn v="primary" size="lg" type="submit" className="w-full" disabled={!!wait || busy}>{busy ? "Signing in..." : locked ? "Sign in and connect" : "Sign in"}</Btn>
           </form>
@@ -90,7 +107,7 @@ export default function Login({ onDone }: { onDone: () => void }) {
               <p className="mt-1 text-xs text-mute">Staff: just sign in above with your password and this device connects. A PIN is not enough, so ask the owner for a password.</p>
               {setup ? (
                 <form noValidate className="mt-3" onSubmit={(e) => { e.preventDefault(); if (key.trim()) setSyncKey(key.trim()); }}>
-                  <p className="mb-2 text-xs text-mute">The <b className="text-ink">sync key</b> is the secret you made up and saved in Vercel under the name <b className="text-ink">BB_SYNC_KEY</b>. It is not your PIN or password. You type it only this once.</p>
+                  <p className="mb-2 text-xs text-mute">The <b className="text-ink">sync key</b> is the secret you made up and saved on the server under the name <b className="text-ink">BB_SYNC_KEY</b>. It is not your PIN or password. You type it only this once.</p>
                   <div className="flex gap-2">
                   <span className="relative flex-1"><KeyRound size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mute" /><input autoFocus aria-label="Sync key" className={cx(inputCls, "pl-9")} type="password" value={key} onChange={(e) => setKey(e.target.value)} /></span>
                   <Btn type="submit">Connect</Btn>

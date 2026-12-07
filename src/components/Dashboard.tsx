@@ -1,8 +1,10 @@
 "use client";
 import { FEATURES } from "@/lib/features";
 import { useMemo, useState } from "react";
-import { AlertTriangle, Banknote, CreditCard, Smartphone, TrendingDown, TrendingUp, Clock, Wallet, Boxes, Timer } from "lucide-react";
-import { useDB, openShift, shiftReport, activeSessionFor, computeCharges } from "@/lib/store";
+import { AlertTriangle, TrendingDown, TrendingUp, Clock, Wallet, Boxes, Timer } from "lucide-react";
+import { useDB, openShift, shiftReport, activeSessionFor, computeCharges, sumPayments } from "@/lib/store";
+import { inUse as methodsIn } from "@/lib/payments";
+import { METHOD_ICON } from "./PayBadges";
 import { fmtDur, fmtTime, peso, playedMs } from "@/lib/billing";
 import { cx, useNow } from "./ui";
 import { tableView } from "./Floor";
@@ -64,9 +66,9 @@ export default function Dashboard() {
   const max = Math.max(1, ...buckets.map((b) => b.v));
 
   // payment mix
-  const pay = { cash: 0, gcash: 0, card: 0 };
-  for (const b of cur) for (const p of b.payments) pay[p.method] += p.amount;
-  const payTotal = pay.cash + pay.gcash + pay.card;
+  const pay = sumPayments(cur);
+  const methods = methodsIn(d.settings, pay);
+  const payTotal = methods.reduce((a, m) => a + pay[m.id], 0);
 
   // top items
   const top = useMemo(() => {
@@ -161,9 +163,9 @@ export default function Dashboard() {
         <section className="rounded-2xl border border-line bg-surface p-4">
           <h2 className="mb-3 font-display font-extrabold">Payment mix</h2>
           <div className="flex flex-wrap items-center gap-4">
-            <Donut parts={[["Cash", pay.cash, "#f5a524"], ["GCash", pay.gcash, "#3b9be8"], ["Card", pay.card, "#8e6bd8"]]} total={payTotal} />
+            <Donut parts={methods.map((m) => [m.label, pay[m.id], m.color])} total={payTotal} />
             <ul className="min-w-[11rem] flex-1 space-y-2 text-sm">
-              {([["Cash", pay.cash, "#f5a524", Banknote], ["GCash", pay.gcash, "#3b9be8", Smartphone], ["Card", pay.card, "#8e6bd8", CreditCard]] as const).map(([n, v, c, I]) => (
+              {methods.map((m) => [m.label, pay[m.id], m.color, METHOD_ICON[m.id]] as const).map(([n, v, c, I]) => (
                 <li key={n} className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-2"><I size={15} style={{ color: c }} />{n}</span>
                   <span className="num font-semibold">{peso(v)}<span className="ml-1 text-xs text-mute">{payTotal ? Math.round((v / payTotal) * 100) : 0}%</span></span>

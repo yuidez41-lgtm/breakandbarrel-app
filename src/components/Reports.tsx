@@ -1,7 +1,7 @@
 "use client";
 import { FEATURES } from "@/lib/features";
 import { useMemo, useState } from "react";
-import { Banknote, ChevronDown, CreditCard, Download, Percent, Printer, Receipt, Search, Smartphone, Table2, TrendingDown, TrendingUp, UtensilsCrossed, Ban } from "lucide-react";
+import { ChevronDown, Download, Percent, Printer, Receipt, Search, Table2, TrendingDown, TrendingUp, UtensilsCrossed, Ban } from "lucide-react";
 import { useDB, actions, isManager, sumPayments } from "@/lib/store";
 import { fmtTime, peso } from "@/lib/billing";
 import { useUser } from "@/lib/useUser";
@@ -10,13 +10,13 @@ import type { Bill, PayMethod } from "@/lib/types";
 import { Btn, Card, Chip, cx, downloadCsv, Empty, inputCls, ManagerGate, Modal, PageHeader, Segmented, Stat } from "./ui";
 import { ReceiptPreview } from "./Receipt";
 import { Donut } from "./Dashboard";
+import { inUse, methodLabel } from "@/lib/payments";
+import { METHOD_ICON } from "./PayBadges";
 
 const DAY = 86400000;
 const sod = (t: number) => new Date(new Date(t).setHours(0, 0, 0, 0)).getTime();
 type Range = "today" | "7d" | "30d" | "all";
 const RANGES: { id: Range; label: string }[] = [{ id: "today", label: "Today" }, { id: "7d", label: "7 days" }, { id: "30d", label: "30 days" }, { id: "all", label: "All time" }];
-const METHOD_ICON = { cash: Banknote, gcash: Smartphone, card: CreditCard };
-const COLORS = { cash: "#f5a524", gcash: "#3b9be8", card: "#8e6bd8" };
 
 export default function Reports() {
   const d = useDB();
@@ -45,7 +45,8 @@ export default function Reports() {
   const itemSales = bills.reduce((a, b) => a + b.itemsTotal, 0);
   const discounts = bills.reduce((a, b) => a + b.discount, 0);
   const pay = sumPayments(bills);
-  const payTotal = pay.cash + pay.gcash + pay.card;
+  const methods = inUse(d.settings, pay);
+  const payTotal = methods.reduce((a, m) => a + pay[m.id], 0);
   const voids = d.audit.filter((a) => a.at >= from && (a.action === "void-bill" || a.action === "void-item" || a.action === "void-session")).length;
 
   const trend = useMemo(() => {
@@ -141,13 +142,13 @@ export default function Reports() {
 
         <Card title="Payment mix">
           <div className="flex flex-wrap items-center gap-4">
-            <Donut parts={[["Cash", pay.cash, COLORS.cash], ["GCash", pay.gcash, COLORS.gcash], ["Card", pay.card, COLORS.card]]} total={payTotal} />
+            <Donut parts={methods.map((m) => [m.label, pay[m.id], m.color])} total={payTotal} />
             <ul className="min-w-[11rem] flex-1 space-y-2.5 text-sm">
-              {(["cash", "gcash", "card"] as const).map((m) => {
+              {methods.map(({ id: m, label, color }) => {
                 const I = METHOD_ICON[m];
                 return (
                   <li key={m} className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-2 capitalize"><I size={15} style={{ color: COLORS[m] }} />{m === "gcash" ? "GCash" : m}</span>
+                    <span className="inline-flex items-center gap-2"><I size={15} style={{ color }} />{label}</span>
                     <span className="num font-semibold">{peso(pay[m])}<span className="ml-1 text-xs text-mute">{payTotal ? Math.round((pay[m] / payTotal) * 100) : 0}%</span></span>
                   </li>
                 );
@@ -202,7 +203,7 @@ export default function Reports() {
       <Card className="mt-4" title="Bills" hint={`${listed.length} in this period`} action={
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative"><Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mute" /><input className={cx(inputCls, "min-h-10 w-44 py-1 pl-9")} placeholder="Search bills" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-          <Segmented value={method} onChange={setMethod} options={[{ id: "all", label: "All" }, { id: "cash", label: "Cash" }, { id: "gcash", label: "GCash" }, { id: "card", label: "Card" }]} />
+          <Segmented value={method} onChange={setMethod} options={[{ id: "all" as const, label: "All" }, ...methods.map((m) => ({ id: m.id, label: m.label }))]} />
         </div>
       }>
         {listed.length === 0 ? <Empty Icon={Receipt} title="No bills yet" hint="Paid bills show up here with the items, payment method and who took the payment." /> : (
@@ -214,7 +215,7 @@ export default function Reports() {
                   <button onClick={() => setOpen(isOpen ? null : b.id)} className="flex w-full items-center gap-3 py-3 text-left transition hover:bg-surface2/40">
                     <span className="num grid h-10 min-w-10 place-items-center rounded-xl bg-surface2 px-2 text-sm font-black">#{b.no}</span>
                     <div className="min-w-0 flex-1"><div className="truncate font-semibold">{b.tableLabel}</div><div className="text-xs text-mute">{new Date(b.at).toLocaleDateString("en-PH", { month: "short", day: "numeric" })} · {fmtTime(b.at)} · {b.cashier}</div></div>
-                    <div className="hidden gap-1 sm:flex">{Array.from(new Set(b.payments.map((p) => p.method))).map((m) => <Chip key={m} tone={m === "cash" ? "amber" : m === "gcash" ? "slate" : "violet"}>{m === "gcash" ? "GCash" : m[0].toUpperCase() + m.slice(1)}</Chip>)}</div>
+                    <div className="hidden gap-1 sm:flex">{Array.from(new Set(b.payments.map((p) => p.method))).map((m) => <Chip key={m} tone={m === "cash" ? "amber" : m === "gcash" ? "slate" : "violet"}>{methodLabel(m)}</Chip>)}</div>
                     <span className="num w-28 text-right font-display text-lg font-black text-amber">{peso(b.total)}</span>
                     <ChevronDown size={18} className={cx("text-mute transition", isOpen && "rotate-180")} />
                   </button>
@@ -223,7 +224,7 @@ export default function Reports() {
                       {b.lines.map((l, i) => <div key={i} className="flex justify-between py-0.5 text-sm"><span>{l.qty > 1 ? `${l.qty} x ` : ""}{l.label}</span><span className="num">{peso(l.amount)}</span></div>)}
                       {b.discount > 0 && <div className="flex justify-between py-0.5 text-sm text-ok"><span>{b.discountLabel}</span><span className="num">-{peso(b.discount)}</span></div>}
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-                        <span className="text-xs text-mute">{b.payments.map((p) => `${p.method === "gcash" ? "GCash" : p.method} ${peso(p.amount)}${p.ref ? " (ref " + p.ref + ")" : ""}`).join(" + ")}{b.tendered ? ` · received ${peso(b.tendered)}` : ""}{b.change > 0 ? ` · change ${peso(b.change)}` : ""}</span>
+                        <span className="text-xs text-mute">{b.payments.map((p) => `${methodLabel(p.method)} ${peso(p.amount)}${p.ref ? " (ref " + p.ref + ")" : ""}`).join(" + ")}{b.tendered ? ` · received ${peso(b.tendered)}` : ""}{b.change > 0 ? ` · change ${peso(b.change)}` : ""}</span>
                         <div className="flex gap-2">
                           <Btn size="sm" onClick={() => setReprint(b)}><Printer size={15} className="mr-1.5 inline -mt-0.5" />Reprint</Btn>
                           <Btn size="sm" v="ghost" className="text-danger" onClick={() => (isManager(user) ? setVoidB(b) : setGate(b))}>Void bill</Btn>

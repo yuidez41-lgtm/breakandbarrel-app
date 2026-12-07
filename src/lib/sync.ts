@@ -7,7 +7,7 @@
 import type { DB, OrderItem, Settings } from "./types";
 
 export const COLLS = [
-  "staff", "ratePlans", "tables", "sessions", "tabs", "orders", "menu", "bills", "shifts", "reservations", "audit", "ingredients", "stockMoves",
+  "staff", "ratePlans", "tables", "sessions", "tabs", "orders", "menu", "bills", "shifts", "reservations", "audit", "ingredients", "stockMoves", "requests",
 ] as const;
 export const AUDIT_KEEP = 2000; // entries in the activity log
 export type Coll = (typeof COLLS)[number];

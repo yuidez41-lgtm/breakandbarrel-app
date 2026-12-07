@@ -35,10 +35,11 @@ export function waitForSync(done: (s: SyncStatus["state"]) => boolean, ms = 1200
 }
 
 /** Signs this device in: the server checks the account and hands back a key for this device. */
-export async function pairDevice(username: string, password: string): Promise<string | null> {
+export async function pairDevice(username: string, password: string, code = "", human = ""): Promise<string | null | { needCode: true; error: string }> {
   try {
-    const r = await fetch("/api/sync/pair", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username, password }) });
-    const body = (await r.json()) as { token?: string; error?: string };
+    const r = await fetch("/api/sync/pair", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username, password, code, human }) });
+    const body = (await r.json()) as { token?: string; error?: string; needCode?: boolean };
+    if (body.needCode) return { needCode: true, error: code ? body.error ?? "" : "" };
     if (!r.ok || !body.token) return body.error ?? "Could not connect this device.";
     setSyncKey(body.token);
     const state = await waitForSync((s) => s === "online" || s === "locked");
@@ -160,7 +161,12 @@ function connect() {
       setStatus({ lastSync: Date.now() });
     } catch {}
   };
-  es.onerror = () => setStatus({ state: "offline" }); // the browser retries automatically
+  es.onerror = () => {
+    if (es?.readyState !== EventSource.CLOSED) return setStatus({ state: "offline" }); // the browser retries automatically
+    // the server refused the stream: either this device is not connected yet, or the server is restarting
+    const mine = es;
+    void handshake().then(() => setTimeout(() => { if (es === mine && status.state !== "locked") connect(); }, 5000));
+  };
 }
 
 export function restart() { if (started) connect(); }

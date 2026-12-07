@@ -1,8 +1,11 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
+import { only } from "@/lib/input";
 import { FEATURES } from "@/lib/features";
 import { useState } from "react";
-import { AlertCircle, Banknote, Check, ChevronDown, CreditCard, Minus, Plus, Printer, Smartphone, Users, Vault, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { AlertCircle, Check, ChevronDown, Maximize2, Minus, Plus, Printer, Users, Vault, X } from "lucide-react";
+import { accepted, accountOf, methodLabel, needsRef, paymentOptions, refUsedOn } from "@/lib/payments";
 import { agentReady, getAgentLocal, openDrawerViaAgent, printBillViaAgent } from "@/lib/agent";
 import { nowMs } from "@/lib/clock";
 import { useDB, actions, computeCharges, openShift } from "@/lib/store";
@@ -11,15 +14,10 @@ import { useUser } from "@/lib/useUser";
 import type { Bill, PayMethod, Payment } from "@/lib/types";
 import { Btn, Chip, cx, Modal, inputCls } from "./ui";
 import { ReceiptPreview } from "./Receipt";
-import { Mark, paymentOptions } from "./PayBadges";
+import { Mark, METHOD_ICON } from "./PayBadges";
 
 type Target = { sessionId?: string; tabId?: string };
 
-const METHODS: { id: PayMethod; label: string; Icon: typeof Banknote }[] = [
-  { id: "cash", label: "Cash", Icon: Banknote },
-  { id: "gcash", label: "GCash", Icon: Smartphone },
-  { id: "card", label: "Card", Icon: CreditCard },
-];
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 export default function Checkout({ target, onClose, onDone }: { target: Target; onClose: () => void; onDone?: () => void }) {
@@ -37,6 +35,7 @@ export default function Checkout({ target, onClose, onDone }: { target: Target; 
   const [done, setDone] = useState<Bill | null>(null);
   const [message, setMessage] = useState("");
   const shift = openShift(d);
+  const [bigQr, setBigQr] = useState(false);
 
   const discAmt = r2((c.subtotal * disc.pct) / 100);
   const total = r2(c.subtotal - discAmt);
@@ -44,13 +43,17 @@ export default function Checkout({ target, onClose, onDone }: { target: Target; 
   const remaining = Math.max(0, r2(total - added));
   // an amount typed in but not "added" still counts, so the cash received is never lost
   const typed = r2(parseFloat(amt) || 0);
-  const pending: Payment[] = remaining > 0 && typed > 0 && !(method === "gcash" && !ref.trim()) ? [{ method, amount: typed, ref: ref.trim() || undefined }] : [];
+  const pending: Payment[] = remaining > 0 && typed > 0 && !(needsRef(method) && !ref.trim()) ? [{ method, amount: typed, ref: ref.trim() || undefined }] : [];
   const all = [...payments, ...pending];
   const paid = r2(all.reduce((a, p) => a + p.amount, 0));
   const left = Math.max(0, r2(total - paid));
   const change = Math.max(0, r2(paid - total));
   const share = Math.min(remaining || total, Math.ceil((total / split) * 100) / 100);
-  const needRef = method === "gcash" && !ref.trim();
+  const needRef = needsRef(method) && !ref.trim();
+  const account = accountOf(d.settings, method);
+  const asking = typed > 0 ? Math.min(typed, remaining) : remaining; // what the guest should send
+  const usedOn = ref.trim() ? refUsedOn(d.bills, ref) : undefined;
+  const usedHere = !!ref.trim() && payments.some((p) => p.ref?.replace(/\W/g, "").toLowerCase() === ref.replace(/\W/g, "").toLowerCase());
   const tender = Array.from(new Set([remaining, Math.ceil(remaining / 50) * 50, Math.ceil(remaining / 100) * 100, Math.ceil(remaining / 500) * 500, Math.ceil(remaining / 1000) * 1000])).filter((x) => x >= remaining && x > 0).slice(0, 5);
 
   const addPay = (val?: number) => {
@@ -146,7 +149,7 @@ export default function Checkout({ target, onClose, onDone }: { target: Target; 
                 <button key={o.key} onClick={() => { setDisc({ label: o.text, pct: o.pct, key: o.key }); setCustomPct(""); }} className={cx("min-h-11 rounded-xl px-4 text-sm font-semibold transition", disc.key === o.key ? "bg-amber text-night" : "bg-surface2 hover:bg-line")}>{o.label}</button>
               ))}
               <div className={cx("flex min-h-11 items-center gap-1 rounded-xl border px-3 transition", disc.key === "custom" ? "border-amber" : "border-line")}>
-                <input aria-label="Custom discount percent" className="num w-12 bg-transparent text-sm outline-none" inputMode="decimal" placeholder="Other" value={customPct}
+                <input aria-label="Custom discount percent" className="num w-12 bg-transparent text-sm outline-none" inputMode="decimal" onInput={only.money} placeholder="Other" value={customPct}
                   onChange={(e) => { setCustomPct(e.target.value); const v = Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)); setDisc(v ? { label: `Discount ${v}%`, pct: v, key: "custom" } : { label: "", pct: 0, key: "none" }); }} />
                 <span className="text-sm text-mute">%</span>
               </div>
@@ -169,8 +172,8 @@ export default function Checkout({ target, onClose, onDone }: { target: Target; 
                   </div>
                   <div className="text-right"><div className="text-xs text-mute">Each pays</div><div className="num font-display text-xl font-black">{peso(share)}</div></div>
                 </div>
-                <Btn size="sm" className="mt-3 w-full" disabled={remaining <= 0 || needRef} onClick={() => addPay(share)}>Add one share as a {METHODS.find((m) => m.id === method)?.label} payment</Btn>
-                {needRef && <p className="mt-1.5 text-xs text-ember">Enter the GCash reference first.</p>}
+                <Btn size="sm" className="mt-3 w-full" disabled={remaining <= 0 || needRef} onClick={() => addPay(share)}>Add one share as a {methodLabel(method)} payment</Btn>
+                {needRef && <p className="mt-1.5 text-xs text-ember">Enter the reference number first.</p>}
               </div>
             )}
           </div>
@@ -186,32 +189,46 @@ export default function Checkout({ target, onClose, onDone }: { target: Target; 
             </div>
           </div>
 
-          <div className="grid auto-cols-fr grid-flow-col gap-2">
-            {METHODS.filter((m) => m.id === "cash" || paymentOptions(d.settings)[m.id as "gcash" | "card"]).map(({ id, label }) => (
-              <button key={id} onClick={() => setMethod(id)} aria-label={label} aria-pressed={method === id} className={cx("flex min-h-16 flex-wrap items-center justify-center gap-1 rounded-2xl border-2 px-1 transition", method === id ? "border-amber bg-amber/10" : "border-line opacity-60 hover:opacity-100")}>
-                {(id === "card" && paymentOptions(d.settings).cards.length ? paymentOptions(d.settings).cards : [id]).map((c) => <Mark key={c} id={c} className={id === "card" ? "!h-6 !px-1.5 !text-[10px] [&_svg]:!h-3.5 [&_svg]:!w-6" : "!h-9 !px-3.5 !text-base"} />)}
+          <div className="grid grid-cols-3 gap-2">
+            {accepted(d.settings).map(({ id, label }) => (
+              <button key={id} onClick={() => { setMethod(id); setRef(""); }} aria-label={label} aria-pressed={method === id} className={cx("flex min-h-16 flex-wrap items-center justify-center gap-1 rounded-2xl border-2 px-1 transition", method === id ? "border-amber bg-amber/10" : "border-line opacity-60 hover:opacity-100")}>
+                {(id === "card" && paymentOptions(d.settings).cards.length ? paymentOptions(d.settings).cards : [id]).map((c) => <Mark key={c} id={c} className={id === "card" ? "!h-6 !px-1.5 !text-[10px] [&_svg]:!h-3.5 [&_svg]:!w-6" : "!h-9 !px-3 !text-sm"} />)}
               </button>
             ))}
           </div>
 
-          {method === "gcash" && (
+          {method !== "cash" && (
             <div>
-              {(paymentOptions(d.settings).gcashQr || paymentOptions(d.settings).gcashNumber) && (
-                <div className="mb-3 flex items-center gap-4 rounded-2xl border border-[#007dfe]/50 bg-[#007dfe]/10 p-3">
-                  {paymentOptions(d.settings).gcashQr && <img src={paymentOptions(d.settings).gcashQr} alt="Shop GCash QR" className="h-36 w-36 rounded-xl bg-white object-contain p-1" />}
-                  <div className="text-sm"><Mark id="gcash" /><div className="mt-2 font-semibold">{paymentOptions(d.settings).gcashName}</div><div className="num text-lg font-black">{paymentOptions(d.settings).gcashNumber}</div></div>
+              {(account.qr || account.number) && (
+                <div className="mb-3 flex flex-wrap items-center gap-4 rounded-2xl border border-line bg-night p-3">
+                  {account.qr && <button type="button" onClick={() => setBigQr(true)} aria-label="Show the QR to the guest"><img src={account.qr} alt={`Shop ${methodLabel(method)} QR`} className="h-36 w-36 rounded-xl bg-white object-contain p-1" /></button>}
+                  <div className="text-sm">
+                    <Mark id={method} /><div className="mt-2 font-semibold">{account.name}</div><div className="num text-lg font-black">{account.number}</div>
+                    {account.qr && <Btn size="sm" className="mt-2" onClick={() => setBigQr(true)}><Maximize2 size={14} className="mr-1.5 inline -mt-0.5" />Show to guest</Btn>}
+                  </div>
                 </div>
               )}
-              <label className="mb-1 block text-[11px] font-bold uppercase tracking-[.14em] text-mute">GCash reference number (required)</label>
-              <input className={inputCls} value={ref} onChange={(e) => setRef(e.target.value)} placeholder="e.g. 1234 567 890123" />
+              <label className="mb-1 block text-[11px] font-bold uppercase tracking-[.14em] text-mute">{needsRef(method) ? `${methodLabel(method)} reference number (required)` : "Approval code from the slip (optional)"}</label>
+              <input className={inputCls} value={ref} onInput={only.ref} onChange={(e) => setRef(e.target.value)} placeholder="e.g. 1234 567 890123" />
+              {(usedOn || usedHere) && <p role="alert" className="mt-1.5 text-sm font-semibold text-danger">{usedOn ? `Already used on bill #${usedOn.no}.` : "Already added to this bill."} Check the money arrived before accepting it.</p>}
+              {needsRef(method) && <p className="mt-1.5 text-xs text-mute">Confirm the money in the shop&apos;s own app, not from the guest&apos;s screenshot.</p>}
             </div>
           )}
+
+          {bigQr && account.qr && createPortal(
+            <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-3 overflow-y-auto bg-white p-4 text-center text-black">
+              <div className="text-sm font-bold uppercase tracking-[.14em]">Scan with {method === "qrph" ? "any bank or e-wallet app" : methodLabel(method)} and send</div>
+              <div className="num font-display text-5xl font-black">{peso(asking)}</div>
+              <img src={account.qr} alt={`Shop ${methodLabel(method)} QR`} className="max-h-[60vh] w-full max-w-md object-contain" />
+              <div className="font-semibold">{account.name} {account.number}</div>
+              <button type="button" onClick={() => setBigQr(false)} className="min-h-12 rounded-xl bg-black px-8 font-bold text-white">Close</button>
+            </div>, document.body)}
 
           {remaining > 0 && (
             <div>
               <div className="mb-1.5 text-[11px] font-bold uppercase tracking-[.14em] text-mute">{method === "cash" ? "Cash received" : "Amount"}</div>
               <div className="flex gap-2">
-                <input className={cx(inputCls, "num text-xl font-bold")} inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value)} placeholder={String(remaining)} onKeyDown={(e) => e.key === "Enter" && addPay()} />
+                <input className={cx(inputCls, "num text-xl font-bold")} inputMode="decimal" onInput={only.money} value={amt} onChange={(e) => setAmt(e.target.value)} placeholder={String(remaining)} onKeyDown={(e) => e.key === "Enter" && addPay()} />
                 <Btn v="primary" disabled={needRef} onClick={() => addPay()}>Add</Btn>
               </div>
               <div className="mt-2 flex flex-wrap gap-2">
@@ -225,11 +242,11 @@ export default function Checkout({ target, onClose, onDone }: { target: Target; 
           {payments.length > 0 && (
             <ul className="space-y-1.5">
               {payments.map((p, i) => {
-                const M = METHODS.find((m) => m.id === p.method)!;
+                const Icon = METHOD_ICON[p.method];
                 return (
                   <li key={i} className="flex items-center gap-3 rounded-xl bg-night px-3 py-2.5 text-sm">
-                    <M.Icon size={17} className="text-mute" />
-                    <span className="flex-1">{M.label}{p.ref && <span className="ml-2 text-xs text-mute">ref {p.ref}</span>}</span>
+                    <Icon size={17} className="text-mute" />
+                    <span className="flex-1">{methodLabel(p.method)}{p.ref && <span className="ml-2 text-xs text-mute">ref {p.ref}</span>}</span>
                     <b className="num">{peso(p.amount)}</b>
                     <button aria-label="Remove payment" className="grid h-8 w-8 place-items-center rounded-lg text-mute transition hover:bg-danger/15 hover:text-danger" onClick={() => setPayments((x) => x.filter((_, j) => j !== i))}><X size={16} /></button>
                   </li>

@@ -1,8 +1,10 @@
 "use client";
 import { FEATURES } from "@/lib/features";
 import { useMemo, useState } from "react";
-import { Banknote, CalendarDays, ChevronLeft, ChevronRight, CreditCard, Download, Receipt, Smartphone, Table2, TrendingUp, UtensilsCrossed, Wallet } from "lucide-react";
-import { useDB, shiftReport } from "@/lib/store";
+import { CalendarDays, ChevronLeft, ChevronRight, Download, Receipt, Table2, TrendingUp, UtensilsCrossed, Wallet } from "lucide-react";
+import { useDB, shiftReport, sumPayments } from "@/lib/store";
+import { inUse, methodLabel } from "@/lib/payments";
+import { METHOD_ICON } from "./PayBadges";
 import { fmtMins, fmtTime, peso, playedMs } from "@/lib/billing";
 import { nowMs } from "@/lib/clock";
 import type { Bill } from "@/lib/types";
@@ -14,7 +16,6 @@ const sod = (t: number) => new Date(new Date(t).setHours(0, 0, 0, 0)).getTime();
 const key = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const short = (n: number) => (n >= 10000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1).replace(".0", "")}k` : n >= 1000 ? `${(n / 1000).toFixed(1).replace(".0", "")}k` : String(Math.round(n)));
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const COLORS = { cash: "#f5a524", gcash: "#3b9be8", card: "#8e6bd8" };
 
 export default function DailyReports() {
   const d = useDB();
@@ -55,9 +56,9 @@ export default function DailyReports() {
   const timeSales = bills.reduce((a, b) => a + b.timeCharge, 0);
   const itemSales = bills.reduce((a, b) => a + b.itemsTotal, 0);
   const discounts = bills.reduce((a, b) => a + b.discount, 0);
-  const pay = { cash: 0, gcash: 0, card: 0 };
-  for (const b of bills) for (const p of b.payments) pay[p.method] += p.amount;
-  const payTotal = pay.cash + pay.gcash + pay.card;
+  const pay = sumPayments(bills);
+  const methods = inUse(d.settings, pay);
+  const payTotal = methods.reduce((a, m) => a + pay[m.id], 0);
   const prevSales = dayTotal(sel - DAY);
   const delta = prevSales > 0 ? ((sales - prevSales) / prevSales) * 100 : null;
 
@@ -84,7 +85,7 @@ export default function DailyReports() {
 
   const exportDay = () => downloadCsv(`daily-report-${key(sel)}.csv`, [
     ["Daily report", label], [],
-    ["Net sales", sales], ["Table time", timeSales], ["Food and drinks", itemSales], ["Discounts", discounts], ["Cash", pay.cash], ["GCash", pay.gcash], ["Card", pay.card], [],
+    ["Net sales", sales], ["Table time", timeSales], ["Food and drinks", itemSales], ["Discounts", discounts], ...methods.map((m) => [m.label, pay[m.id]]), [],
     ["Bill no", "Time", "Table or guest", "Table time", "Food and drinks", "Discount", "Total", "Payment", "Cashier"],
     ...bills.map((b) => [b.no, fmtTime(b.at), b.tableLabel, b.timeCharge, b.itemsTotal, b.discount, b.total, b.payments.map((p) => `${p.method} ${p.amount}`).join(" + "), b.cashier]),
   ]);
@@ -184,9 +185,9 @@ export default function DailyReports() {
                 </Card>
                 <Card className="lg:col-span-2" title="Payments">
                   <div className="flex flex-wrap items-center gap-4">
-                    <Donut parts={[["Cash", pay.cash, COLORS.cash], ["GCash", pay.gcash, COLORS.gcash], ["Card", pay.card, COLORS.card]]} total={payTotal} />
+                    <Donut parts={methods.map((m) => [m.label, pay[m.id], m.color])} total={payTotal} />
                     <ul className="min-w-[10rem] flex-1 space-y-2 text-sm">
-                      {([["Cash", pay.cash, Banknote, COLORS.cash], ["GCash", pay.gcash, Smartphone, COLORS.gcash], ["Card", pay.card, CreditCard, COLORS.card]] as const).map(([n, v, I, c]) => (
+                      {methods.map((m) => [m.label, pay[m.id], METHOD_ICON[m.id], m.color] as const).map(([n, v, I, c]) => (
                         <li key={n} className="flex items-center justify-between gap-2"><span className="inline-flex items-center gap-2"><I size={15} style={{ color: c }} />{n}</span><span className="num font-semibold">{peso(v)}</span></li>
                       ))}
                     </ul>
@@ -246,7 +247,7 @@ export default function DailyReports() {
                     {bills.map((b) => (
                       <li key={b.id} className="flex items-center gap-3 py-2.5">
                         <span className="num grid h-9 min-w-9 place-items-center rounded-lg bg-surface2 px-1.5 text-xs font-black">#{b.no}</span>
-                        <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{b.tableLabel}</div><div className="text-xs text-mute">{fmtTime(b.at)} · {b.cashier} · {b.payments.map((p) => (p.method === "gcash" ? "GCash" : p.method)).join(" + ")}</div></div>
+                        <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{b.tableLabel}</div><div className="text-xs text-mute">{fmtTime(b.at)} · {b.cashier} · {b.payments.map((p) => methodLabel(p.method)).join(" + ")}</div></div>
                         <span className="num font-display text-lg font-black text-amber">{peso(b.total)}</span>
                       </li>
                     ))}

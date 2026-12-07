@@ -1,4 +1,5 @@
 "use client";
+import { only } from "@/lib/input";
 import { FEATURES } from "@/lib/features";
 import { useState } from "react";
 import { Play, Pause, Plus, ArrowLeftRight, Wine, RotateCcw, Square, CalendarClock, Ban, ChevronLeft, Receipt, Infinity as Inf, Hourglass, Check } from "lucide-react";
@@ -118,7 +119,7 @@ export default function TableSheet({ tableId, onClose, startView = "main", custo
               <div className="mt-3 rounded-2xl border border-line bg-night p-3">
                 <label className="mb-1.5 block text-xs font-bold uppercase tracking-[.14em] text-mute">Or enter what they are paying</label>
                 <div className="flex items-center gap-3">
-                  <input className={cx(inputCls, "num max-w-36 text-lg font-bold")} inputMode="decimal" placeholder="e.g. 225" value={payAmt}
+                  <input className={cx(inputCls, "num max-w-36 text-lg font-bold")} inputMode="decimal" onInput={only.money} placeholder="e.g. 225" value={payAmt}
                     onChange={(e) => { setPayAmt(e.target.value); const m = minsForAmount(parseFloat(e.target.value) || 0, plan); if (m >= plan.minimumMins) setMins(m); }} />
                   <span className="text-sm">
                     {!payAmt ? <span className="text-mute">The time is worked out from the price.</span>

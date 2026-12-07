@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { createPortal } from "react-dom";
 import type { Bill, Settings } from "@/lib/types";
+import { methodLabel } from "@/lib/payments";
 
 const Row = ({ k, v, bold, size }: { k: string; v: string; bold?: boolean; size?: number }) => (
   <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontWeight: bold ? 700 : 400, fontSize: size }}>
@@ -39,7 +40,7 @@ export function ReceiptPaper({ bill, settings }: { bill: Bill; settings: Setting
       <Row k="TOTAL" v={money(bill.total)} bold size={16} />
       {/* with cash, show what the guest handed over rather than the amount kept */}
       {bill.payments.filter((p) => !bill.tendered || p.method !== "cash").map((p, i) => (
-        <Row key={i} k={p.method.toUpperCase() + (p.ref ? ` (${p.ref})` : "")} v={money(p.amount)} />
+        <Row key={i} k={methodLabel(p.method).toUpperCase() + (p.ref ? ` (${p.ref})` : "")} v={money(p.amount)} />
       ))}
       {bill.tendered ? <><Row k="CASH RECEIVED" v={money(bill.tendered)} bold /><Row k="CHANGE" v={money(bill.change)} bold /></> : null}
       {!!bill.notes?.length && (

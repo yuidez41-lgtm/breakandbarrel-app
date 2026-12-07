@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
+import { only } from "@/lib/input";
 import { FEATURES } from "@/lib/features";
 import { useState } from "react";
 import { Building2, ClipboardList, Cpu, KeyRound, Plus, Tag, Users, UtensilsCrossed, Wifi, Trash2, Wallet, Smartphone } from "lucide-react";
@@ -9,7 +10,8 @@ import { getSyncKey, setSyncKey, useSyncStatus } from "@/lib/syncClient";
 import MenuEditor from "./MenuEditor";
 import ConnectDevice from "./ConnectDevice";
 import AppDownload from "./AppDownload";
-import { Accepted, CARD_BRANDS, Mark, paymentOptions } from "./PayBadges";
+import { Accepted, CARD_BRANDS, Mark } from "./PayBadges";
+import { accepted, accountOf, METHODS, paymentOptions, withAccount } from "@/lib/payments";
 import { FieldError } from "./pickers";
 import { hashPassword, usernameOf, MIN_PASSWORD } from "@/lib/password";
 import { PoolBall } from "./Floor";
@@ -17,6 +19,8 @@ import { toSmallPhoto } from "@/lib/photo";
 import type { RatePlan, Role, Session, Staff } from "@/lib/types";
 import { Btn, Card, Chip, cx, Field, inputCls, Modal, PageHeader } from "./ui";
 import AgentPanel from "./AgentPanel";
+import TableQrCodes from "./TableQrCodes";
+import { AccountGate, OwnerOnly, useTwoStep } from "./AccountSecurity";
 import ActivityFeed from "./ActivityFeed";
 
 const TABS = [
@@ -26,7 +30,7 @@ const TABS = [
   { id: "payments", label: "Payments", Icon: Wallet, hint: "What guests can pay with" },
   { id: "staff", label: "Staff", Icon: Users, hint: "Accounts, passwords and roles" },
   { id: "agent", label: "Barrel Agent", Icon: Cpu, hint: "Printer, drawer and table lights" },
-  { id: "app", label: "Android app", Icon: Smartphone, hint: "Download for the table tablets" },
+  { id: "app", label: "Android app", Icon: Smartphone, hint: "Download for your phone" },
   { id: "log", label: "Activity log", Icon: ClipboardList, hint: "Everything that happened" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
@@ -53,7 +57,7 @@ export default function Settings() {
           {tab === "rates" && <Rates />}
           {tab === "menu" && <MenuEditor />}
           {tab === "payments" && <Payments />}
-          {tab === "staff" && <StaffSettings />}
+          {tab === "staff" && <AccountGate><StaffSettings /></AccountGate>}
           {tab === "agent" && <AgentPanel />}
           {tab === "app" && <AppDownload />}
           {tab === "log" && <div className="max-w-5xl"><ActivityFeed limit={300} detailed /></div>}
@@ -74,7 +78,7 @@ function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (v: bool
 
 /** Number input that saves when you leave the field, so typing never fights the saved value. */
 function Num({ value, onSave, className }: { value: number; onSave: (n: number) => void; className?: string }) {
-  return <input key={value} className={cx(inputCls, "num", className)} inputMode="decimal" defaultValue={value} onBlur={(e) => { const n = parseFloat(e.target.value); onSave(Number.isFinite(n) ? n : 0); }} />;
+  return <input key={value} className={cx(inputCls, "num", className)} inputMode="decimal" onInput={only.money} defaultValue={value} onBlur={(e) => { const n = parseFloat(e.target.value); onSave(Number.isFinite(n) ? n : 0); }} />;
 }
 
 function Business() {
@@ -86,23 +90,24 @@ function Business() {
         <Card title="Business details" hint="Shown on receipts.">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Business name"><input className={inputCls} value={s.businessName} onChange={(e) => actions.patchSettings({ businessName: e.target.value })} /></Field>
-            <Field label="Phone"><input className={inputCls} value={s.phone} onChange={(e) => actions.patchSettings({ phone: e.target.value })} /></Field>
+            <Field label="Phone"><input className={inputCls} inputMode="tel" onInput={only.phone} value={s.phone} onChange={(e) => actions.patchSettings({ phone: e.target.value })} /></Field>
             <div className="sm:col-span-2"><Field label="Address or tagline"><input className={inputCls} value={s.address} onChange={(e) => actions.patchSettings({ address: e.target.value })} /></Field></div>
             <div className="sm:col-span-2"><Field label="Receipt footer"><input className={inputCls} value={s.receiptFooter} onChange={(e) => actions.patchSettings({ receiptFooter: e.target.value })} /></Field></div>
           </div>
         </Card>
         <Card title="Discounts and alerts">
-          <Field label="Senior Citizen and PWD discount (%)"><Num className="max-w-32" value={s.scDiscountPct} onSave={(n) => actions.patchSettings({ scDiscountPct: n })} /></Field>
+          <Field label="Senior Citizen and PWD discount (%)"><Num className="max-w-32" value={s.scDiscountPct} onSave={(n) => actions.patchSettings({ scDiscountPct: Math.min(100, n) })} /></Field>
           <div className="mt-3 border-t border-line pt-2"><Toggle on={s.soundOn} onChange={(v) => actions.patchSettings({ soundOn: v })} label="Sound alerts" hint="Beep when a prepaid table has 10 and 5 minutes left." /></div>
         </Card>
+        <TableQrCodes />
         <ConnectDevice />
         <SyncPanel />
         <Card title="Backup" hint="Every record in one file. It contains staff sign-in details, so keep it private.">
           <BackupButton />
         </Card>
-        <Card title="Danger zone" hint="Clear test sales before opening for real, or reset everything back to the sample data.">
+        <OwnerOnly><Card title="Danger zone" hint="Clear test sales before opening for real, or reset everything back to the sample data.">
           <div className="flex flex-wrap gap-2"><ClearSalesButton /><ResetButton /></div>
-        </Card>
+        </Card></OwnerOnly>
       </div>
       <Card title="Receipt preview" className="h-fit">
         <div className="rounded-xl bg-white p-4 font-mono text-[11px] leading-snug text-black">
@@ -126,39 +131,61 @@ function Payments() {
   const d = useDB();
   const p = paymentOptions(d.settings);
   const save = (patch: Partial<typeof p>) => actions.patchSettings({ payments: { ...p, ...patch } });
+  const on = accepted(d.settings).filter((m) => m.id !== "cash");
+  const missing = (id: (typeof METHODS)[number]["id"]) => {
+    if (id === "card") return p.cards.length ? "" : "choose the card brands";
+    const a = accountOf(d.settings, id);
+    return [!a.qr && "QR picture", !a.name && "account name"].filter(Boolean).join(" and ");
+  };
   return (
     <div className="max-w-3xl space-y-4">
-      <Card title="What you accept" hint="Guests see these on the table tablets, and checkout only offers what is switched on.">
+      <Card title="What you accept" hint="Checkout only offers what is switched on.">
         <Accepted settings={d.settings} className="!justify-start" />
         <div className="mt-4 divide-y divide-line border-t border-line">
           <div className="flex items-center justify-between py-3"><span className="flex items-center gap-3"><Mark id="cash" /><span className="text-sm font-semibold">Cash</span></span><Chip tone="ok">Always on</Chip></div>
-          <Toggle on={p.gcash} onChange={(v) => save({ gcash: v })} label="GCash" hint="Staff type the reference number at checkout." />
-          <Toggle on={p.card} onChange={(v) => save({ card: v })} label="Debit and credit cards" hint="Switch on only if the shop has a card machine." />
+          {METHODS.filter((m) => m.id !== "cash").map((m) => <Toggle key={m.id} on={!!p[m.id as "gcash"]} onChange={(v) => save({ [m.id]: v })} label={m.id === "card" ? "Debit and credit cards" : m.label} hint={m.hint} />)}
         </div>
         {p.card && (
           <div className="mt-3 flex flex-wrap gap-2">
             {CARD_BRANDS.map((c) => {
-              const on = p.cards.includes(c.id);
-              return <button key={c.id} onClick={() => save({ cards: on ? p.cards.filter((x) => x !== c.id) : [...p.cards, c.id] })} aria-pressed={on} className={cx("flex min-h-12 items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition", on ? "border-amber bg-amber/10" : "border-line opacity-60")}><Mark id={c.id} />{c.label}</button>;
+              const has = p.cards.includes(c.id);
+              return <button key={c.id} onClick={() => save({ cards: has ? p.cards.filter((x) => x !== c.id) : [...p.cards, c.id] })} aria-pressed={has} className={cx("flex min-h-12 items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition", has ? "border-amber bg-amber/10" : "border-line opacity-60")}><Mark id={c.id} />{c.label}</button>;
             })}
           </div>
         )}
       </Card>
-      {p.gcash && (
-        <Card title="Your GCash" hint="Shown at checkout so the guest can scan and pay.">
-          <div className="flex flex-wrap items-start gap-4">
-            <label className="grid h-44 w-44 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-2xl border border-dashed border-line bg-night text-center text-sm font-semibold text-mute hover:text-amber">
-              {p.gcashQr ? <img src={p.gcashQr} alt="Shop GCash QR" className="h-full w-full object-contain" /> : <span className="px-3">Add a picture of your GCash QR</span>}
-              <input type="file" accept="image/*" className="sr-only" onChange={async (e) => { const file = e.target.files?.[0]; if (file) { try { save({ gcashQr: await toSmallPhoto(file, 600) }); } catch {} } }} />
-            </label>
-            <div className="min-w-[14rem] flex-1 space-y-3">
-              <Field label="Account name"><input key={p.gcashName} className={inputCls} defaultValue={p.gcashName ?? ""} onBlur={(e) => save({ gcashName: e.target.value.trim() })} /></Field>
-              <Field label="GCash number"><input key={p.gcashNumber} className={inputCls} inputMode="tel" defaultValue={p.gcashNumber ?? ""} onBlur={(e) => save({ gcashNumber: e.target.value.trim() })} /></Field>
-              {p.gcashQr && <button className="text-xs font-semibold text-danger" onClick={() => save({ gcashQr: undefined })}>Remove QR picture</button>}
-            </div>
-          </div>
+      {on.length > 0 && (
+        <Card title="Setup checklist" hint="Get each account from the provider in the business's own name, then add it here.">
+          <ul className="space-y-2 text-sm">
+            {on.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold">{m.label}</span>
+                {missing(m.id) ? <Chip tone="amber">Missing: {missing(m.id)}</Chip> : <Chip tone="ok">Ready</Chip>}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 border-t border-line pt-3 text-xs text-mute">Before opening, send a small test payment to each QR and check that it arrives in the right account.</p>
         </Card>
       )}
+      {on.filter((m) => m.qr).map((m) => {
+        const a = accountOf(d.settings, m.id);
+        const set = (patch: Parameters<typeof withAccount>[2]) => save(withAccount(p, m.id, patch));
+        return (
+          <Card key={m.id} title={`Your ${m.label}`} hint="Shown at checkout so the guest can scan and pay.">
+            <div className="flex flex-wrap items-start gap-4">
+              <label className="grid h-44 w-44 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-2xl border border-dashed border-line bg-night text-center text-sm font-semibold text-mute hover:text-amber">
+                {a.qr ? <img src={a.qr} alt={`Shop ${m.label} QR`} className="h-full w-full object-contain" /> : <span className="px-3">Add a picture of your {m.label} QR</span>}
+                <input type="file" accept="image/*" className="sr-only" onChange={async (e) => { const file = e.target.files?.[0]; if (file) { try { set({ qr: await toSmallPhoto(file, 600) }); } catch {} } }} />
+              </label>
+              <div className="min-w-[14rem] flex-1 space-y-3">
+                <Field label="Account name"><input key={a.name} className={inputCls} maxLength={60} defaultValue={a.name ?? ""} onBlur={(e) => set({ name: e.target.value.trim() })} /></Field>
+                {m.id !== "qrph" && <Field label={m.id === "bank" ? "Bank and account number" : `${m.label} number`}><input key={a.number} className={inputCls} maxLength={40} inputMode={m.id === "bank" ? "text" : "tel"} onInput={m.id === "bank" ? undefined : only.phone} defaultValue={a.number ?? ""} onBlur={(e) => set({ number: e.target.value.trim() })} /></Field>}
+                {a.qr && <button className="text-xs font-semibold text-danger" onClick={() => set({ qr: undefined })}>Remove QR picture</button>}
+              </div>
+            </div>
+          </Card>
+        );
+      })}
     </div>
   );
 }
@@ -288,6 +315,7 @@ const ROLE_HINT: Record<Role, string> = { owner: "Everything", manager: "Sales, 
 
 function StaffSettings() {
   const d = useDB();
+  const twoStep = useTwoStep();
   const [edit, setEdit] = useState<Staff | null>(null);
   return (
     <div>
@@ -296,13 +324,13 @@ function StaffSettings() {
         {d.staff.map((x) => (
           <button key={x.id} onClick={() => setEdit(x)} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3.5 text-left transition hover:border-amber">
             <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-amber font-display text-lg font-black text-night">{x.name.slice(0, 1).toUpperCase()}</span>
-            <div className="min-w-0 flex-1"><div className="truncate font-semibold">{x.name}</div><div className="truncate text-xs text-mute">Signs in as <b className="text-ink/90">{usernameOf(x)}</b></div><div className="text-xs text-mute">{ROLE_HINT[x.role]}</div>{!x.passHash && <div className="mt-0.5 text-[11px] font-semibold text-ember">Password is still the PIN: cannot connect a new device</div>}</div>
+            <div className="min-w-0 flex-1"><div className="truncate font-semibold">{x.name}</div><div className="truncate text-xs text-mute">Signs in as <b className="text-ink/90">{usernameOf(x)}</b></div><div className="text-xs text-mute">{ROLE_HINT[x.role]}</div>{!x.passHash && <div className="mt-0.5 text-[11px] font-semibold text-ember">Password is still the PIN: cannot connect a new device</div>}{twoStep.ids.includes(x.id) && <div className="mt-0.5 text-[11px] font-semibold text-ok">Two-step sign-in is on</div>}</div>
             <Chip tone={ROLE_TONE[x.role]}>{x.role[0].toUpperCase() + x.role.slice(1)}</Chip>
           </button>
         ))}
       </div>
       <p className="mt-4 max-w-xl text-sm text-mute">Give each person a password of 8 characters or more. With it they can sign in on any new device, which connects by itself. Changing a password signs their devices out. Owner and manager PINs approve voids.</p>
-      {edit && <Modal title={d.staff.some((s) => s.id === edit.id) ? "Edit staff" : "New staff"} onClose={() => setEdit(null)}><StaffForm x={edit} onDone={() => setEdit(null)} exists={d.staff.some((s) => s.id === edit.id)} /></Modal>}
+      {edit && <Modal title={d.staff.some((s) => s.id === edit.id) ? "Edit staff" : "New staff"} onClose={() => setEdit(null)}><StaffForm x={edit} onDone={() => setEdit(null)} exists={d.staff.some((s) => s.id === edit.id)} />{twoStep.ids.includes(edit.id) && <OwnerOnly><Btn className="mt-3 w-full" onClick={() => void twoStep.reset(edit.id)}>Lost phone: turn off their two-step sign-in</Btn></OwnerOnly>}{twoStep.error && <p className="mt-2 text-sm text-danger">{twoStep.error}</p>}</Modal>}
     </div>
   );
 }
@@ -335,7 +363,7 @@ function StaffForm({ x, onDone, exists }: { x: Staff; onDone: () => void; exists
           <button key={r} type="button" onClick={() => setV({ ...v, role: r })} className={cx("rounded-xl border p-2.5 text-left transition", v.role === r ? "border-amber bg-amber/10" : "border-line")}><div className="text-sm font-semibold capitalize">{r}</div><div className="text-[11px] text-mute">{ROLE_HINT[r]}</div></button>
         ))}</div>
       </div>
-      <Field label="4-digit PIN (for approving voids)"><input className={cx(inputCls, "num tracking-[.4em]")} inputMode="numeric" maxLength={4} value={v.pin} onChange={(e) => { setV({ ...v, pin: e.target.value.replace(/\D/g, "") }); setError(""); }} /></Field>
+      <Field label="4-digit PIN (for approving voids)"><input className={cx(inputCls, "num tracking-[.4em]")} inputMode="numeric" onInput={only.whole} maxLength={4} value={v.pin} onChange={(e) => { setV({ ...v, pin: e.target.value.replace(/\D/g, "") }); setError(""); }} /></Field>
       <FieldError>{error}</FieldError>
       <div className="flex gap-2">
         {exists && <Btn v="danger" onClick={() => { actions.deleteStaff(x.id); onDone(); }}>Delete</Btn>}

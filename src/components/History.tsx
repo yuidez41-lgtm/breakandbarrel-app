@@ -5,6 +5,7 @@ import { ChevronDown, Clock, Search, UserRound, Users, Table2, Hourglass, Infini
 import { useDB, ordersFor, computeCharges } from "@/lib/store";
 import { fmtMins, fmtTime, peso, playedMs, timeCharge } from "@/lib/billing";
 import { nowMs } from "@/lib/clock";
+import { methodLabel } from "@/lib/payments";
 import type { Bill, DB, Session } from "@/lib/types";
 import { Card, Chip, cx, Empty, inputCls, PageHeader, Segmented, Stat } from "./ui";
 import { PoolBall } from "./Floor";
@@ -177,7 +178,7 @@ export default function History() {
                         <div className="truncate text-xs text-mute">{r.live && <b className="text-amber sm:hidden">Now · </b>}{fmtTime(r.s.startedAt)} to {r.s.endedAt ? fmtTime(r.s.endedAt) : "now"}<span className="max-sm:hidden"> · {fmtMins(r.minutes)}</span></div>
                       </div>
                       <span className="hidden items-center gap-1 text-xs text-mute sm:flex">{r.s.mode === "prepaid" ? <><Hourglass size={14} />Prepaid {fmtMins(r.s.prepaidMins)}</> : <><Inf size={14} />Open time</>}</span>
-                      <span className="num shrink-0 text-right font-display font-black text-amber sm:w-24 sm:text-lg">{peso(r.total).replace(".00", "")}</span>
+                      <span className="num shrink-0 text-right font-display font-black text-amber sm:min-w-32 sm:text-lg">{peso(r.total).replace(".00", "")}</span>
                       <ChevronDown size={18} className={cx("shrink-0 text-mute transition", isOpen && "rotate-180")} />
                     </button>
                     {isOpen && (
@@ -188,7 +189,7 @@ export default function History() {
                           <div className="flex justify-between"><span className="text-mute">Started</span><span className="num">{fmtTime(r.s.startedAt)}</span></div>
                           <div className="flex justify-between"><span className="text-mute">Billable time</span><span className="num">{fmtMins(timeCharge(r.s, now).minutes)}</span></div>
                           {r.bill && <div className="flex justify-between"><span className="text-mute">Bill</span><span className="num">#{r.bill.no} by {r.bill.cashier}</span></div>}
-                          {r.bill && <div className="flex justify-between"><span className="text-mute">Paid with</span><span>{r.bill.payments.map((p) => (p.method === "gcash" ? "GCash" : p.method)).join(" + ")}</span></div>}
+                          {r.bill && <div className="flex justify-between"><span className="text-mute">Paid with</span><span>{r.bill.payments.map((p) => methodLabel(p.method)).join(" + ")}</span></div>}
                         </div>
                         {r.s.pauses.length > 0 && <div className="mt-2 text-xs text-mute">Paused: {r.s.pauses.map((p) => `${fmtTime(p.from)}${p.to ? " to " + fmtTime(p.to) : ""} (${p.reason || "no reason"})`).join(", ")}</div>}
                         {FEATURES.orders && (

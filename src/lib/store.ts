@@ -1,8 +1,9 @@
 "use client";
 import { useSyncExternalStore } from "react";
 import type {
-  CallKind, DB, MenuItem, Order, OrderItem, Payment, PayMethod, Session, Bill, BillLine, Staff, RatePlan, Service, Ingredient, StockMoveType,
+  CallKind, DB, GuestRequest, MenuItem, Order, OrderItem, Payment, PayMethod, Session, Bill, BillLine, Staff, RatePlan, Service, Ingredient, StockMoveType,
 } from "./types";
+import { refUsedOn } from "./payments";
 import { seedDB } from "./seed";
 import { migrate } from "./migrate";
 import { passwordMatches, usernameOf } from "./password";
@@ -307,6 +308,33 @@ export const actions = {
       log(d, "Tablet", "kiosk-order", t.name, service);
     });
   },
+  /** A waiter confirms an order from a customer's phone (or a confirmed phone's next one goes through). */
+  acceptRequest(id: string, by?: string) {
+    mutate((d) => {
+      const r: GuestRequest | undefined = d.requests.find((x) => x.id === id);
+      if (!r || r.status !== "waiting" || !d.sessions.some((s) => s.id === r.sessionId && s.status === "active")) return;
+      r.status = "accepted";
+      r.by = by ?? "Confirmed phone";
+      const target = { sessionId: r.sessionId };
+      // fixed ids: if two devices pass the same order on, they write the same records, never two plates
+      r.lines.forEach((l, n) => {
+        const item = d.menu.find((m) => m.id === l.menuId);
+        const itemId = `${r.id}-${n}`;
+        if (!item || ordersFor(d, target).some((o) => o.items.some((i) => i.id === itemId))) return;
+        putItem(d, target, item, l.qty, l.note ?? "", "dine-in", true, itemId);
+      });
+      log(d, r.by, "guest-order", d.tables.find((t) => t.id === r.tableId)?.name ?? "Table", by ? "confirmed" : "from a confirmed phone");
+    });
+  },
+  rejectRequest(id: string, by: string) {
+    mutate((d) => {
+      const r = d.requests.find((x) => x.id === id);
+      if (!r || r.status !== "waiting") return;
+      r.status = "rejected";
+      r.by = by;
+      log(d, by, "guest-reject", d.tables.find((t) => t.id === r.tableId)?.name ?? "Table", r.lines.map((l) => `${l.qty} x ${l.name}`).join(", "));
+    });
+  },
   /** The guest presses a call button. Ignored while that call is open or was only just finished. */
   callStaff(tableId: string, kind: CallKind) {
     mutate((d) => {
@@ -420,13 +448,13 @@ export const actions = {
       log(d, by, "cash-move", "shift", `${amount} ${reason}`);
     });
   },
-  closeShift(by: string, countedCash: number, countedGcash?: number, countedCard?: number) {
+  closeShift(by: string, countedCash: number, counted: Partial<Record<PayMethod, number>> = {}) {
     mutate((d) => {
       const s = openShift(d);
       if (!s) return;
       const r = shiftReport(d, s.id);
       s.closedAt = nowMs(); s.closedBy = by; s.countedCash = countedCash;
-      s.countedGcash = countedGcash; s.countedCard = countedCard;
+      s.counted = counted;
       s.expectedCash = r.expectedCash; s.variance = Math.round((countedCash - r.expectedCash) * 100) / 100;
       log(d, by, "close-shift", "shift", `variance ${s.variance}`);
     });
@@ -454,6 +482,14 @@ export const actions = {
         left = Math.round((left - take) * 100) / 100;
         return { ...p, amount: Math.round((p.amount - take) * 100) / 100 };
       });
+      const seen = new Set<string>();
+      for (const p of payments) {
+        if (!p.ref) continue;
+        const key = p.ref.replace(/[^a-z0-9]/gi, "").toLowerCase();
+        const earlier = refUsedOn(d.bills, p.ref);
+        if (earlier || seen.has(key)) log(d, by, "reused-ref", p.ref, earlier ? `already on bill #${earlier.no}` : "twice on one bill");
+        seen.add(key);
+      }
       const s = target.sessionId ? d.sessions.find((x) => x.id === target.sessionId) : undefined;
       const notes: string[] = [];
       for (const p of s?.pauses ?? []) {
@@ -649,7 +685,7 @@ export const actions = {
       stockMoves: d.ingredients.filter((g) => level.get(g.id)).map((g) => ({ id: uid(), at: nowMs(), ingredientId: g.id, type: "opening" as const, qty: level.get(g.id)!, cost: g.cost, by: actor(d) })),
       settings: { ...d.settings, nextBillNo: 1 },
       tables: d.tables.map((t) => ({ ...t, calls: undefined })),
-      sessions: [], tabs: [], orders: [], bills: [], shifts: [], reservations: [], audit: [],
+      sessions: [], tabs: [], orders: [], bills: [], shifts: [], reservations: [], audit: [], requests: [],
     };
     commit(fresh);
     onLocalOps([{ c: "reset", v: fresh }]);
@@ -663,7 +699,7 @@ export const actions = {
 
 /* ---------- orders ---------- */
 function putItem(
-  d: DB, target: { sessionId?: string; tabId?: string }, item: MenuItem, qty: number, note: string, service: Service, kiosk = false
+  d: DB, target: { sessionId?: string; tabId?: string }, item: MenuItem, qty: number, note: string, service: Service, kiosk = false, itemId?: string
 ) {
   let o: Order | undefined = ordersFor(d, target)[0];
   if (!o) {
@@ -678,7 +714,7 @@ function putItem(
   if (existing) existing.qty += qty;
   else {
     o.items.push({
-      id: uid(), menuItemId: item.id, name: item.name, qty, price: item.price, note: note || undefined,
+      id: itemId ?? uid(), menuItemId: item.id, name: item.name, qty, price: item.price, note: note || undefined,
       station: item.station, status, at: nowMs(), service: service === "takeout" ? "takeout" : undefined, kiosk: kiosk || undefined,
       used: item.recipe?.length ? item.recipe.map((r): [string, number] => [r.ingredientId, r.qty]) : undefined,
       cost: unitCost(item, d.ingredients), sentAt: status === "preparing" ? nowMs() : undefined,
@@ -729,7 +765,7 @@ export function computeCharges(d: DB, target: { sessionId?: string; tabId?: stri
 
 /* ---------- reports ---------- */
 export function sumPayments(bills: Bill[]) {
-  const by: Record<PayMethod, number> = { cash: 0, gcash: 0, card: 0 };
+  const by: Record<PayMethod, number> = { cash: 0, gcash: 0, card: 0, maya: 0, qrph: 0, bank: 0 };
   for (const b of bills) for (const p of b.payments) by[p.method] += p.amount;
   return by;
 }

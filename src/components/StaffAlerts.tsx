@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Bell, BellRing, ChevronDown, UtensilsCrossed } from "lucide-react";
+import { Bell, BellRing, ChevronDown, Smartphone, UtensilsCrossed } from "lucide-react";
+import { toConfirm } from "@/lib/guest";
+import { peso } from "@/lib/billing";
 import { actions, useDB } from "@/lib/store";
 import { CALL_LABEL, CALL_ROLES, openCalls } from "@/lib/calls";
 import { alertsOn, disableAlerts, enableAlerts, notify, vibrate } from "@/lib/alerts";
@@ -49,29 +51,31 @@ export default function StaffAlerts({ user }: { user: Staff }) {
     return [{ id: o.id, name, items }];
   }) : [];
 
+  const asks = serves ? toConfirm(d).map((r) => ({ r, table: d.tables.find((t) => t.id === r.tableId)?.name ?? "Table", total: r.lines.reduce((a, l) => a + l.price * l.qty, 0) })) : [];
   const waiting = calls.filter((c) => !c.by);
-  const keys = [...waiting.map((c) => `${c.table.id}|${c.kind}|${c.at}`), ...ready.flatMap((r) => r.items.map((i) => "ready|" + i.id))].join(",");
+  const keys = [...asks.map((a) => "ask|" + a.r.id), ...waiting.map((c) => `${c.table.id}|${c.kind}|${c.at}`), ...ready.flatMap((r) => r.items.map((i) => "ready|" + i.id))].join(",");
 
   useEffect(() => {
     const list = keys ? keys.split(",") : [];
     const seen = (known.current ??= new Set());
     const fresh = list.filter((k) => !seen.has(k));
     fresh.forEach((k) => seen.add(k));
-    const repeat = waiting.length > 0 && Date.now() - lastRing.current >= REPEAT_MS;
+    const repeat = waiting.length + asks.length > 0 && Date.now() - lastRing.current >= REPEAT_MS;
     if (!fresh.length && !repeat) return;
     lastRing.current = Date.now();
     // a guest calling opens the cards; food being ready only opens them on a big screen
-    if (fresh.length && (window.innerWidth >= 640 || waiting.length > 0)) setHidden(false);
+    if (fresh.length && (window.innerWidth >= 640 || waiting.length + asks.length > 0)) setHidden(false);
     else if (fresh.length) setHidden(true);
     if (d.settings.soundOn) beep(3);
     vibrate();
     const first = waiting[0];
-    if (first) void notify(`${first.table.name}: ${CALL_LABEL[first.kind]}`, "Tap to open and answer");
+    if (asks[0]) void notify(`${asks[0].table}: confirm a phone order`, peso(asks[0].total));
+    else if (first) void notify(`${first.table.name}: ${CALL_LABEL[first.kind]}`, "Tap to open and answer");
     else if (ready[0]) void notify(`${ready[0].name}: order ready`, "Ready to be served");
     // `now` is a dependency so an unanswered call rings again
   }, [keys, now]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const total = calls.length + ready.length;
+  const total = asks.length + calls.length + ready.length;
   // the setter has a whole screen of calls already: ring, but do not cover it
   if (!total || user.role === "setter") return null;
 
@@ -85,6 +89,22 @@ export default function StaffAlerts({ user }: { user: Staff }) {
   return (
     <div className="fixed inset-x-3 bottom-20 z-40 flex max-h-[60dvh] flex-col gap-2 overflow-y-auto sm:left-auto sm:w-[22rem] md:bottom-5">
       <button onClick={() => setHidden(true)} className="ml-auto flex items-center gap-1 rounded-full bg-surface2 px-3 py-1.5 text-xs font-bold text-mute shadow"><ChevronDown size={14} />Hide</button>
+      {asks.map(({ r, table, total: sum }) => (
+        <div key={r.id} role="alert" className="slide-up pulse-soft rounded-3xl border-2 border-amber bg-surface p-3 shadow-2xl">
+          <div className="flex items-start gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-amber text-night"><Smartphone size={20} /></span>
+            <div className="min-w-0 flex-1">
+              <div className="flex justify-between gap-2 font-display text-lg font-black leading-tight"><span>{table}</span><span className="num">{peso(sum)}</span></div>
+              <div className="text-sm">{r.lines.map((l) => `${l.qty} x ${l.name}${l.note ? ` (${l.note})` : ""}`).join(", ")}</div>
+              <div className="mt-1 text-xs font-bold text-amber">New phone. Ask the table: did you order this?</div>
+            </div>
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <Btn onClick={() => actions.rejectRequest(r.id, user.name)}>Reject</Btn>
+            <Btn v="primary" onClick={() => actions.acceptRequest(r.id, user.name)}>Confirm</Btn>
+          </div>
+        </div>
+      ))}
       {calls.map((c) => (
         <div key={c.table.id + c.kind} role="alert" className={cx("slide-up rounded-3xl border-2 bg-surface p-3 shadow-2xl", c.by ? "border-line" : "pulse-soft border-ember")}>
           <div className="flex items-center gap-3">

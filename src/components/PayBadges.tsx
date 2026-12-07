@@ -1,6 +1,7 @@
 "use client";
-import { Banknote } from "lucide-react";
-import type { PaymentOptions, Settings } from "@/lib/types";
+import { Banknote, CreditCard, Landmark, QrCode, Smartphone } from "lucide-react";
+import type { PayMethod, Settings } from "@/lib/types";
+import { accepted, paymentOptions } from "@/lib/payments";
 import { cx } from "./ui";
 
 export const CARD_BRANDS = [
@@ -10,8 +11,8 @@ export const CARD_BRANDS = [
   { id: "bancnet", label: "BancNet debit" },
 ] as const;
 
-/** What the shop takes. Cash is always accepted; GCash on until switched off; cards only once switched on. */
-export const paymentOptions = (s: Settings): PaymentOptions => ({ gcash: true, card: false, cards: ["visa", "mastercard"], ...s.payments });
+export { paymentOptions };
+export const METHOD_ICON: Record<PayMethod, typeof Banknote> = { cash: Banknote, gcash: Smartphone, maya: Smartphone, qrph: QrCode, bank: Landmark, card: CreditCard };
 
 const box = "inline-flex h-8 items-center justify-center gap-1 rounded-md bg-white px-2.5 text-[13px] font-black leading-none shadow-sm";
 
@@ -25,6 +26,9 @@ export function Mark({ id, className }: { id: string; className?: string }) {
         <img src="/brand/gcash.svg" alt="GCash" className="h-[1.2em] w-auto min-w-0 max-w-full object-contain" />
       </span>
     );
+  if (id === "maya") return <span className={cx(box, "lowercase text-[#0f7a45]", className)}>maya</span>;
+  if (id === "qrph") return <span className={cx(box, "text-[#b4232a]", className)}><QrCode className="h-[1.2em] w-[1.2em]" />QR Ph</span>;
+  if (id === "bank") return <span className={cx(box, "text-[#33415c]", className)}><Landmark className="h-[1.2em] w-[1.2em]" />Bank</span>;
   if (id === "visa") return <span className={cx(box, "italic tracking-wide text-[#1a1f71]", className)}>VISA</span>;
   if (id === "mastercard")
     return (
@@ -43,8 +47,7 @@ export function Accepted({ settings, className }: { settings: Settings; classNam
   return (
     <div className={cx("flex flex-wrap items-center justify-center gap-2", className)}>
       <span className="text-[11px] font-bold uppercase tracking-[.14em] text-mute">We accept</span>
-      <Mark id="cash" />
-      {p.gcash && <Mark id="gcash" />}
+      {accepted(settings).filter((m) => m.id !== "card").map((m) => <Mark key={m.id} id={m.id} />)}
       {p.card && p.cards.map((c) => <Mark key={c} id={c} />)}
     </div>
   );

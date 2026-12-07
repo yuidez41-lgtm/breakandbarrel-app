@@ -88,6 +88,12 @@ function assemble(flat: string[]): { db: DB | null; staleAudit: string[] } {
   return { db: migrate(db), staleAudit };
 }
 
+/** The change counter: a tiny read that says whether a copy is still current. */
+export async function cloudSeq(): Promise<number> {
+  const [s] = await tx([["GET", SEQ]]);
+  return Number(s ?? 0);
+}
+
 export async function cloudSnapshot(): Promise<{ db: DB | null; seq: number }> {
   const [seq, flat] = await tx([["GET", SEQ], ["HGETALL", REC]]);
   const { db, staleAudit } = assemble((flat as string[]) ?? []);
@@ -164,4 +170,21 @@ export async function cloudHit(name: string, seconds: number): Promise<number> {
 
 export async function cloudClear(name: string) {
   await tx([["DEL", "bb:try:" + name]]);
+}
+
+/* ---------- two-step sign-in secrets: kept apart from the records devices download ---------- */
+const OTP = "bb:otp";
+export async function cloudOtp(id: string): Promise<{ secret: string; on: boolean; last?: number } | undefined> {
+  const [raw] = await tx([["HGET", OTP, id]]);
+  return raw ? JSON.parse(raw as string) : undefined;
+}
+export async function cloudOtpSet(id: string, rec: object | null) {
+  await tx([rec ? ["HSET", OTP, id, JSON.stringify(rec)] : ["HDEL", OTP, id]]);
+}
+export async function cloudOtpAll(): Promise<Record<string, { secret: string; on: boolean }>> {
+  const [flat] = await tx([["HGETALL", OTP]]);
+  const list = (flat as string[]) ?? [];
+  const out: Record<string, { secret: string; on: boolean }> = {};
+  for (let i = 0; i < list.length; i += 2) out[list[i]] = JSON.parse(list[i + 1]);
+  return out;
 }

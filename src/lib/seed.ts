@@ -71,6 +71,6 @@ export function seedDB(): DB {
     reservations: [],
     audit: [],
     ingredients: [],
-    stockMoves: [],
+    stockMoves: [], requests: [],
   };
 }

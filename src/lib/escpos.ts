@@ -1,4 +1,5 @@
 import type { Bill, Settings } from "./types";
+import { methodLabel } from "./payments";
 
 const ESC = 0x1b, GS = 0x1d;
 
@@ -107,7 +108,7 @@ export function receiptBytes(bill: Bill, s: Settings, cols: number, drawer: bool
   o.size(false).bold(false);
   for (const p of bill.payments) {
     if (bill.tendered && p.method === "cash") continue; // shown as cash received below
-    o.line(pair(p.method.toUpperCase() + (p.ref ? ` ${p.ref}` : ""), money(p.amount), cols));
+    o.line(pair(methodLabel(p.method).toUpperCase() + (p.ref ? ` ${p.ref}` : ""), money(p.amount), cols));
   }
   if (bill.tendered) {
     o.bold(true).line(pair("CASH RECEIVED", money(bill.tendered), cols)).line(pair("CHANGE", money(bill.change), cols)).bold(false);

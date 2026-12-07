@@ -5,7 +5,8 @@
  *    never reveals it, and stops working when that account's password changes or the account is deleted.
  */
 import crypto from "node:crypto";
-import type { Staff } from "@/lib/types";
+import type { Role, Staff } from "@/lib/types";
+import { checkCode, getOtp, setOtp } from "./otp";
 import { MIN_PASSWORD, passwordMatches, usernameOf } from "@/lib/password";
 import { cloudHit, cloudClear, cloudMode, cloudSnapshot, cloudStaff } from "./cloud";
 import { databaseAllowed } from "./deploy";
@@ -27,19 +28,26 @@ async function staffById(id: string, fresh = false): Promise<Staff | undefined> 
 }
 
 export async function authorized(req: Request): Promise<boolean> {
+  return !!(await identify(req));
+}
+
+/** Who is asking: the owner's sync key (or an unlocked shop server), a staff member's device, or nobody. */
+export async function identify(req: Request): Promise<{ role: Role | "key"; id?: string } | null> {
   const key = process.env.BB_SYNC_KEY?.trim(); // a pasted value may carry a stray space or line break
   // on the internet the data (sales, staff PINs) is never served without a key
-  if (cloudMode()) { if (!key) return false; }
-  else if (process.env.VERCEL) return false; // no store connected, or not the live main deployment
-  else if (!key) return true;
+  if (cloudMode()) { if (!key) return null; }
+  else if (process.env.VERCEL) return null; // no store connected, or not the live main deployment
+  else if (!key) return { role: "key" };
   const given = (req.headers.get("x-bb-key") || new URL(req.url).searchParams.get("k") || "").trim();
-  if (safeEqual(given, key)) return true;
+  if (safeEqual(given, key)) return { role: "key" };
 
   const [kind, id, sig] = given.split(".");
-  if (kind !== "d1" || !id || !sig || !/^[\w-]{1,64}$/.test(id)) return false;
+  if (kind !== "d1" || !id || !sig || !/^[\w-]{1,64}$/.test(id)) return null;
   const check = (s: Staff | undefined) => !!s?.passHash && safeEqual(sig, sign(key, s));
   // a mismatch is read again before refusing: the password may have just changed
-  return check(await staffById(id)) || check(await staffById(id, true));
+  let s = await staffById(id);
+  if (!check(s)) s = await staffById(id, true);
+  return check(s) ? { role: s!.role, id } : null;
 }
 
 /* ---------- wrong tries ---------- */
@@ -54,10 +62,12 @@ async function hit(name: string, seconds: number): Promise<number> {
 }
 const clear = async (name: string) => (cloudMode() ? cloudClear(name) : void memory.delete(name));
 
-export type PairResult = { ok: true; token: string } | { ok: false; status: number; error: string };
+export type PairResult = { ok: true; token: string } | { ok: false; status: number; error: string; needCode?: boolean };
 
-/** Exchanges a username and password for a device token. */
-export async function pair(username: string, password: string, address: string): Promise<PairResult> {
+export type Account = { ok: true; staff: Staff; key: string } | { ok: false; status: number; error: string };
+
+/** Checks a username and password, with a limit on wrong tries. */
+export async function checkPassword(username: string, password: string, address: string): Promise<Account> {
   const key = process.env.BB_SYNC_KEY?.trim(); // a pasted value may carry a stray space or line break
   if (!key || !databaseAllowed() || (process.env.VERCEL && !cloudMode()))
     return { ok: false, status: 503, error: "This site is not set up for connecting devices yet." };
@@ -74,5 +84,21 @@ export async function pair(username: string, password: string, address: string):
 
   await clear(userKey);
   cache.set(s.id, { s, at: Date.now() });
-  return { ok: true, token: `d1.${s.id}.${sign(key, s)}` };
+  return { ok: true, staff: s, key };
+}
+
+/** Exchanges a username, password and (if switched on) a sign-in code for a device token. */
+export async function pair(username: string, password: string, address: string, code = ""): Promise<PairResult> {
+  const a = await checkPassword(username, password, address);
+  if (!a.ok) return a;
+  const rec = await getOtp(a.staff.id);
+  if (rec?.on) {
+    if (!code) return { ok: false, status: 401, error: "Type the 6-digit code from your authenticator app.", needCode: true };
+    const step = (await hit("otp:" + a.staff.id, 300)) > 5 ? undefined : checkCode(rec, code);
+    if (step === undefined) return { ok: false, status: 429, error: "Too many wrong codes. Wait five minutes.", needCode: true };
+    if (step === null) return { ok: false, status: 401, error: "That code is not right. Use the newest one.", needCode: true };
+    await clear("otp:" + a.staff.id);
+    await setOtp(a.staff.id, { ...rec, last: step });
+  }
+  return { ok: true, token: `d1.${a.staff.id}.${sign(a.key, a.staff)}` };
 }

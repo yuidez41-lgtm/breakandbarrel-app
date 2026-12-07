@@ -69,6 +69,12 @@ export function describe(a: AuditLog, d: DB): Activity {
       const n = parseFloat(det) || 0;
       return { ...base, Icon: Banknote, title: n >= 0 ? "Cash in" : "Cash out", sub: `${peso(Math.abs(n))}${det.includes(" ") ? " · " + det.slice(det.indexOf(" ") + 1) : ""}`, tone: "mute", group: "staff" };
     }
+    case "reused-ref":
+      return { ...base, Icon: Ban, title: "Reference number used again", sub: `${a.target} · ${det}`, tone: "danger", group: "sales" };
+    case "guest-order":
+      return { ...base, Icon: Receipt, title: `Phone order, ${a.target}`, sub: det, tone: "slate", group: "sales" };
+    case "guest-reject":
+      return { ...base, Icon: Ban, title: `Rejected a phone order, ${a.target}`, sub: det, tone: "danger", group: "sales" };
     case "discount":
       return { ...base, Icon: Receipt, title: "Gave a discount", sub: `${a.target} · ${det}`, tone: "amber", group: "sales" };
     case "remove-item":

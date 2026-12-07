@@ -4,6 +4,7 @@ import type { DB } from "./types";
 export function migrate(d: DB): DB {
   d.ingredients ??= [];
   d.stockMoves ??= [];
+  d.requests ??= [];
   // tables open for at least 1 hour, then 30-minute steps (older data had a 30-minute minimum)
   for (const p of d.ratePlans) {
     const seeded = p.id === "rp-std";

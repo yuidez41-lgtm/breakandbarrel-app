@@ -1,4 +1,5 @@
 "use client";
+import { only, phoneOk } from "@/lib/input";
 import { useState } from "react";
 import { CalendarClock, Clock, Phone, Users, UserPlus, X, Armchair } from "lucide-react";
 import { useDB, actions, activeSessionFor, dayKey } from "@/lib/store";
@@ -22,7 +23,7 @@ export default function Reservations() {
   const [time, setTime] = useState("");
   const [date, setDate] = useState(""); // blank = today
   const [party, setParty] = useState(4);
-  const [errors, setErrors] = useState<{ name?: string; time?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string; time?: string; phone?: string }>({});
   const [tableId, setTableId] = useState("");
   const [seating, setSeating] = useState<Reservation | null>(null);
   const [sheet, setSheet] = useState<{ tableId: string; name: string } | null>(null);
@@ -66,27 +67,28 @@ export default function Reservations() {
         <Card title="Add to the list">
           <form noValidate className="space-y-3" onSubmit={(e) => {
             e.preventDefault();
-            const found = { name: name.trim() ? undefined : "Type the guest's name.", time: kind === "book" && !time ? "Choose what time they are coming." : undefined };
+            const found = { name: name.trim() ? undefined : "Type the guest's name.", time: kind === "book" && !time ? "Choose what time they are coming." : undefined, phone: phoneOk(phone) ? undefined : "Type a full phone number, or leave it blank." };
             setErrors(found);
-            if (found.name || found.time) return;
+            if (found.name || found.time || found.phone) return;
             actions.addReservation(name.trim(), phone.trim(), time, party, kind === "wait" ? undefined : tableId || undefined, kind === "wait", kind === "wait" ? undefined : day);
             setName(""); setPhone(""); setTime(""); setTableId(""); setDate("");
           }}>
             <Segmented value={kind} onChange={setKind} options={[{ id: "book", label: "Reservation" }, { id: "wait", label: "Waitlist" }]} />
             <div>
-              <Field label="Name"><input className={cx(inputCls, errors.name && "!border-danger")} value={name} onChange={(e) => { setName(e.target.value); setErrors((x) => ({ ...x, name: undefined })); }} placeholder="Guest name" /></Field>
+              <Field label="Name"><input className={cx(inputCls, errors.name && "!border-danger")} value={name} onChange={(e) => { setName(e.target.value); setErrors((x) => ({ ...x, name: undefined })); }} placeholder="Guest name" maxLength={40} /></Field>
               <FieldError>{errors.name}</FieldError>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <Field label="Phone"><input className={inputCls} inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="09xx" /></Field>
+              <Field label="Phone"><input className={inputCls} inputMode="tel" onInput={only.phone} value={phone} onChange={(e) => { setPhone(e.target.value); setErrors((x) => ({ ...x, phone: undefined })); }} placeholder="09xx" /></Field>
               <Field label="Guests">
                 <div className="flex items-center gap-1">
                   <button type="button" aria-label="Fewer" className="grid h-12 w-11 place-items-center rounded-xl bg-surface2 text-lg font-bold" onClick={() => setParty((p) => Math.max(1, p - 1))}>-</button>
-                  <input className={cx(inputCls, "num px-1 text-center font-bold")} inputMode="numeric" value={party} onChange={(e) => setParty(Math.max(1, parseInt(e.target.value) || 1))} />
+                  <input className={cx(inputCls, "num px-1 text-center font-bold")} inputMode="numeric" onInput={only.whole} value={party} onChange={(e) => setParty(Math.max(1, parseInt(e.target.value) || 1))} />
                   <button type="button" aria-label="More" className="grid h-12 w-11 place-items-center rounded-xl bg-surface2 text-lg font-bold" onClick={() => setParty((p) => p + 1)}>+</button>
                 </div>
               </Field>
             </div>
+            <FieldError>{errors.phone}</FieldError>
             {kind === "book" && (
               <>
                 <div>

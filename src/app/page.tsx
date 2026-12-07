@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ChefHat, LogOut, Package, TabletSmartphone, Tv, Vault, WifiOff, type LucideIcon } from "lucide-react";
+import { ChefHat, CircleHelp, LogOut, Package, Tv, Vault, WifiOff, type LucideIcon } from "lucide-react";
 import { IconBookings, IconHistory, IconMore, IconOrders, IconSales, IconSettings, IconTables } from "@/components/NavIcons";
 import { dayKey, logout, useDB } from "@/lib/store";
 import Login from "@/components/Login";
@@ -19,6 +19,7 @@ import Orders, { pendingCount } from "@/components/Orders";
 import Reservations from "@/components/Reservations";
 import Shift from "@/components/Shift";
 import Stock from "@/components/Stock";
+import Help, { GuideBanner } from "@/components/Help";
 import { SyncBadge } from "@/components/SyncRunner";
 import { FEATURES } from "@/lib/features";
 import StaffAlerts, { AlertsToggle } from "@/components/StaffAlerts";
@@ -42,11 +43,11 @@ const NAV: NavItem[] = [
   { id: "history", label: "History", Icon: IconHistory, roles: STAFF },
   { id: "sales", label: "Sales", Icon: IconSales, roles: BOSS },
   { id: "settings", label: "Settings", Icon: IconSettings, roles: BOSS },
+  { id: "help", label: "Help", Icon: CircleHelp, roles: ["owner", "manager", "cashier", "waiter", "setter", "kitchen"] },
 ];
 const SCREENS = [
   { href: "/kitchen", label: "Kitchen screen", Icon: ChefHat },
   { href: "/tv", label: "TV wall", Icon: Tv },
-  { href: "/kiosk?preview=1", label: "Table menu", Icon: TabletSmartphone },
 ];
 
 /** Beeps and says which table when an order arrives from a table tablet. */
@@ -104,7 +105,7 @@ export default function Home() {
   };
   const signOut = () => { setPage("floor"); logout(); };
   // a phone shows the four most used screens; the rest sit under "More"
-  const PHONE = ["floor", "orders", "book", "sales", "history", "setter", "kitchen", "settings", "shift", "stock"];
+  const PHONE = ["floor", "orders", "book", "sales", "history", "setter", "kitchen", "settings", "shift", "stock", "help"];
   const tabs = [...nav].sort((a, b) => PHONE.indexOf(a.id) - PHONE.indexOf(b.id)).slice(0, 4);
   const extra = nav.filter((n) => !tabs.includes(n));
 
@@ -180,6 +181,8 @@ export default function Home() {
             <Btn v="primary" onClick={signOut}>Connect now</Btn>
           </div>
         )}
+        {cur !== "help" && <GuideBanner key={user.id} user={user} onOpen={() => setPage("help")} />}
+        {cur === "help" && <Help user={user} go={setPage} />}
         {cur === "floor" && <Floor />}
         {cur === "setter" && <SetterBoard />}
         {cur === "kitchen" && <StationBoard />}

@@ -53,3 +53,6 @@ input, select, textarea { color-scheme: dark; }
 @media (max-width: 639px) {
   html { font-size: 15px; }
 }
+
+/* Edge adds its own eye button to password boxes; the app already has one */
+input[type="password"]::-ms-reveal { display: none; }

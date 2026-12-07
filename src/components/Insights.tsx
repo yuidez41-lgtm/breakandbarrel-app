@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Download } from "lucide-react";
 import { useDB, sumPayments } from "@/lib/store";
 import { peso } from "@/lib/billing";
+import { inUse } from "@/lib/payments";
 import { itemProfit, kitchenDelays, LATE_MINS, staffActivity, tableUse } from "@/lib/insights";
 import { Btn, Card, cx, downloadCsv, PageHeader, Segmented, Stat } from "./ui";
 
@@ -54,7 +55,7 @@ export default function Insights() {
         <Stat label="Food and drink profit" value={peso(costed.reduce((a, p) => a + p.profit!, 0))} accent hint={uncosted ? `${uncosted} items have no cost set` : "Before discounts"} />
         <Stat label="Tables in use" value={`${tables.usedPct}%`} hint={`${hrs(tables.idleMins)} idle in total`} />
         <Stat label="Average prep time" value={`${kitchen.average} min`} hint={`${kitchen.late} of ${kitchen.count} over ${LATE_MINS} min`} />
-        <Stat label="Cash collected" value={peso(pay.cash)} hint={`GCash ${peso(pay.gcash)} · Card ${peso(pay.card)}`} />
+        <Stat label="Cash collected" value={peso(pay.cash)} hint={inUse(d.settings, pay).filter((m) => m.id !== "cash").map((m) => `${m.label} ${peso(pay[m.id])}`).join(" · ")} />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">

@@ -1,9 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Montserrat } from "next/font/google";
 import "./globals.css";
-import Pwa from "@/components/Pwa";
-import { SyncRunner } from "@/components/SyncRunner";
-import AgentRunner from "@/components/AgentRunner";
+import StaffOnly from "@/components/StaffOnly";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const display = Montserrat({ variable: "--font-montserrat", subsets: ["latin"], weight: ["700", "800", "900"] });
@@ -21,9 +19,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en">
       <body className={`${inter.variable} ${display.variable} antialiased`}>
         {children}
-        <Pwa />
-        <SyncRunner />
-        <AgentRunner />
+        <StaffOnly />
       </body>
     </html>
   );

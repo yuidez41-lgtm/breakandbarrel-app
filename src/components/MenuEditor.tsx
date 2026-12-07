@@ -1,4 +1,5 @@
 "use client";
+import { only } from "@/lib/input";
 import { useMemo, useState } from "react";
 import { Camera, Pencil, Plus, Search } from "lucide-react";
 import { actions, useDB } from "@/lib/store";
@@ -132,7 +133,7 @@ function MenuForm({ m, cats, onDone, exists }: { m: MenuItem; cats: string[]; on
         </div>
       </div>
       <Field label="Name"><input autoFocus className={inputCls} value={v.name} onChange={(e) => { setV({ ...v, name: e.target.value }); setError(""); }} /></Field>
-      <Field label="Price (peso)"><input className={cx(inputCls, "num text-xl font-bold")} inputMode="decimal" value={v.priceTxt} onChange={(e) => { setV({ ...v, priceTxt: e.target.value }); setError(""); }} /></Field>
+      <Field label="Price (peso)"><input className={cx(inputCls, "num text-xl font-bold")} inputMode="decimal" onInput={only.money} value={v.priceTxt} onChange={(e) => { setV({ ...v, priceTxt: e.target.value }); setError(""); }} /></Field>
       <div>
         <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-mute">Category</span>
         <div className="mb-2 flex flex-wrap gap-1.5">{cats.map((c) => <button key={c} type="button" onClick={() => setV({ ...v, category: c })} className={pill(v.category === c)}>{c}</button>)}</div>
@@ -150,7 +151,7 @@ function MenuForm({ m, cats, onDone, exists }: { m: MenuItem; cats: string[]; on
               <option value="">Choose a stock item</option>
               {d.ingredients.map((g) => <option key={g.id} value={g.id}>{g.name} ({g.unit})</option>)}
             </select>
-            <div className="w-24 shrink-0"><input aria-label="Quantity" className={inputCls} inputMode="decimal" placeholder="Qty" value={r.qty} onChange={(e) => setRecipe(recipe.map((x, i) => (i === n ? { ...x, qty: e.target.value } : x)))} /></div>
+            <div className="w-24 shrink-0"><input aria-label="Quantity" className={inputCls} inputMode="decimal" onInput={only.money} placeholder="Qty" value={r.qty} onChange={(e) => setRecipe(recipe.map((x, i) => (i === n ? { ...x, qty: e.target.value } : x)))} /></div>
             <button type="button" aria-label="Remove line" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-surface2" onClick={() => setRecipe(recipe.filter((_, i) => i !== n))}>×</button>
           </div>
         ))}
@@ -160,8 +161,8 @@ function MenuForm({ m, cats, onDone, exists }: { m: MenuItem; cats: string[]; on
       </div>
       {recipeCost !== undefined
         ? <p className="rounded-xl bg-night p-3 text-sm">Costs <b>{peso(recipeCost)}</b> to make, from the recipe.</p>
-        : <Field label="Cost to you (peso, for profit reports)"><input className={inputCls} inputMode="decimal" value={costTxt} onChange={(e) => setCostTxt(e.target.value)} /></Field>}
-      <Field label="Stock left (leave blank if you do not count it)"><input className={inputCls} inputMode="numeric" value={v.stockTxt} onChange={(e) => setV({ ...v, stockTxt: e.target.value.replace(/\D/g, "") })} /></Field>
+        : <Field label="Cost to you (peso, for profit reports)"><input className={inputCls} inputMode="decimal" onInput={only.money} value={costTxt} onChange={(e) => setCostTxt(e.target.value)} /></Field>}
+      <Field label="Stock left (leave blank if you do not count it)"><input className={inputCls} inputMode="numeric" onInput={only.whole} value={v.stockTxt} onChange={(e) => setV({ ...v, stockTxt: e.target.value.replace(/\D/g, "") })} /></Field>
       <div className="flex flex-wrap gap-1.5">
         <button type="button" onClick={() => setV({ ...v, active: !v.active })} className={pill(v.active)}>{v.active ? "Shown on the menu" : "Hidden from the menu"}</button>
         <button type="button" onClick={() => setV({ ...v, soldOut: !v.soldOut })} className={pill(!!v.soldOut)}>{v.soldOut ? "Marked sold out" : "Available today"}</button>

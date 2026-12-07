@@ -1,4 +1,5 @@
 "use client";
+import { only } from "@/lib/input";
 import { useState } from "react";
 import { ClipboardCheck, Download, Package, PackagePlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { actions, isManager, useDB } from "@/lib/store";
@@ -141,9 +142,9 @@ function ItemForm({ g, exists, inRecipe, onDone }: { g: Ingredient; exists: bool
     <div className="space-y-3">
       <Field label="Name"><input autoFocus className={inputCls} placeholder="e.g. Chicken piece" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
       <Field label="Counted in"><input className={inputCls} placeholder="pc, g, ml, bottle" value={v.unit} onChange={(e) => setV({ ...v, unit: e.target.value })} /></Field>
-      <Field label={`Cost per ${v.unit || "unit"} (peso)`}><input className={inputCls} inputMode="decimal" value={v.cost} onChange={(e) => setV({ ...v, cost: e.target.value })} /></Field>
-      <Field label="Warn when this much is left"><input className={inputCls} inputMode="decimal" value={v.low} onChange={(e) => setV({ ...v, low: e.target.value })} /></Field>
-      {!exists && <Field label="How much is there now"><input className={inputCls} inputMode="decimal" value={v.start} onChange={(e) => setV({ ...v, start: e.target.value })} /></Field>}
+      <Field label={`Cost per ${v.unit || "unit"} (peso)`}><input className={inputCls} inputMode="decimal" onInput={only.money} value={v.cost} onChange={(e) => setV({ ...v, cost: e.target.value })} /></Field>
+      <Field label="Warn when this much is left"><input className={inputCls} inputMode="decimal" onInput={only.money} value={v.low} onChange={(e) => setV({ ...v, low: e.target.value })} /></Field>
+      {!exists && <Field label="How much is there now"><input className={inputCls} inputMode="decimal" onInput={only.money} value={v.start} onChange={(e) => setV({ ...v, start: e.target.value })} /></Field>}
       {exists && inRecipe.length > 0 && <p className="text-xs text-mute">Used by: {inRecipe.join(", ")}. Take it out of those recipes before deleting.</p>}
       <div className="flex gap-2">
         {exists && <Btn v="danger" disabled={inRecipe.length > 0} onClick={() => { actions.deleteIngredient(g.id); onDone(); }}>Delete</Btn>}
@@ -168,8 +169,8 @@ function MoveForm({ a, expected, onDone }: { a: Action; expected: number; onDone
           {LOSS_TYPES.map((t) => <Btn key={t} size="sm" v={kind === t ? "primary" : "soft"} onClick={() => setKind(t)}>{MOVE_LABEL[t]}</Btn>)}
         </div>
       )}
-      <Field label={a.type === "count" ? `How much is really there (${a.g.unit})` : `How much (${a.g.unit})`}><input autoFocus className={cx(inputCls, "num text-2xl font-bold")} inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} /></Field>
-      {a.type === "delivery" && <Field label={`Cost per ${a.g.unit} (peso)`}><input className={inputCls} inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></Field>}
+      <Field label={a.type === "count" ? `How much is really there (${a.g.unit})` : `How much (${a.g.unit})`}><input autoFocus className={cx(inputCls, "num text-2xl font-bold")} inputMode="decimal" onInput={only.money} value={qty} onChange={(e) => setQty(e.target.value)} /></Field>
+      {a.type === "delivery" && <Field label={`Cost per ${a.g.unit} (peso)`}><input className={inputCls} inputMode="decimal" onInput={only.money} value={cost} onChange={(e) => setCost(e.target.value)} /></Field>}
       {a.type === "count" && ok && (
         <p className="rounded-xl bg-night p-3 text-sm">Should be <b>{fmtQty(expected, a.g.unit)}</b>. {n === expected ? "It matches." : <b className={n < expected ? "text-danger" : "text-ok"}>{n < expected ? "Missing " : "Over by "}{fmtQty(Math.abs(n - expected), a.g.unit)} ({peso(Math.abs(n - expected) * a.g.cost)})</b>}</p>
       )}

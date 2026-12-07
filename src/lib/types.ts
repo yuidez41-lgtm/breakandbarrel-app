@@ -92,6 +92,18 @@ export interface Tab {
   tableId?: string; // opened from a table tablet before the clock started
 }
 
+/** an order sent from a customer's own phone, before it becomes part of the table's bill */
+export interface GuestRequest {
+  id: string;
+  at: number;
+  tableId: string;
+  sessionId: string;
+  phone: string; // a random id kept by that browser, not a phone number
+  lines: { menuId: string; name: string; price: number; qty: number; note?: string }[];
+  status: "waiting" | "accepted" | "rejected";
+  by?: string; // who confirmed or rejected it
+}
+
 export interface Order {
   id: string;
   sessionId?: string;
@@ -139,7 +151,7 @@ export interface StockMove {
   note?: string;
 }
 
-export type PayMethod = "cash" | "gcash" | "card";
+export type PayMethod = "cash" | "gcash" | "card" | "maya" | "qrph" | "bank";
 
 export interface Payment {
   method: PayMethod;
@@ -199,6 +211,7 @@ export interface Shift {
   variance?: number;
   countedGcash?: number; // what the GCash and card statements really show
   countedCard?: number;
+  counted?: Partial<Record<PayMethod, number>>; // statement totals for every non-cash method
 }
 
 export interface Reservation {
@@ -229,6 +242,16 @@ export interface PaymentOptions {
   gcashName?: string;
   gcashNumber?: string;
   gcashQr?: string; // the shop's own GCash QR, as a picture
+  maya?: boolean;
+  qrph?: boolean;
+  bank?: boolean;
+  accounts?: Partial<Record<PayMethod, PayAccount>>;
+}
+
+export interface PayAccount {
+  name?: string;
+  number?: string;
+  qr?: string;
 }
 
 export interface Settings {
@@ -243,6 +266,7 @@ export interface Settings {
 }
 
 export interface DB {
+  requests: GuestRequest[];
   settings: Settings;
   staff: Staff[];
   ratePlans: RatePlan[];

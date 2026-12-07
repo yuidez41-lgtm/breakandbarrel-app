@@ -3,13 +3,17 @@ services:
     build: .
     restart: unless-stopped
     environment:
-      BB_SYNC_KEY: ${BB_SYNC_KEY:-}   # set in .env; devices enter the same key in Settings
+      BB_SYNC_KEY: ${BB_SYNC_KEY:?set BB_SYNC_KEY in .env}   # devices enter the same key in Settings
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}   # Cloudflare check, optional
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
     volumes:
       - bb-data:/data                 # the shop's data lives here; back this up daily
   caddy:
     image: caddy:2
     restart: unless-stopped
     ports: ["80:80", "443:443"]
+    environment:
+      BB_DOMAIN: ${BB_DOMAIN:?set BB_DOMAIN in .env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile
       - caddy-data:/data

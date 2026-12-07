@@ -48,3 +48,6 @@ next-env.d.ts
 /.next-verify/
 
 .vercel
+
+# droplet backups
+/backups

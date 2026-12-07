@@ -9,7 +9,7 @@
 **Client:** ______________________, owner of Break & Barrel Billiards and Resto Bar, of ______________________
 
 ## 1. The Software
-The "Software" is the Break & Barrel point of sale and table timer system: all source code, the web application, the Android table app, the Barrel Agent, designs made for it, and its documentation.
+The "Software" is the Break & Barrel point of sale and table timer system: all source code, the web application, the Android staff app, the Barrel Agent, designs made for it, and its documentation.
 
 ## 2. Price and payment
 The Client pays ₱______________ for the transfer, as follows: ______________________.
@@ -34,7 +34,7 @@ The Developer then deletes remaining copies of the Client's data and keys, and g
 Open-source libraries and online services used by the Software stay under their own licenses and terms. Names and logos of GCash, card networks and others belong to their owners and are not transferred. The Client's own name and logo remain the Client's.
 
 ## 7. Support and maintenance
-The monthly support and maintenance fee of ₱3,000 is **optional**. The Client may stop it at any time with ______ days' written notice, and may hire any other developer or company. Stopping it does not affect the Client's ownership. After it stops, the Developer has no duty to support or fix the Software.
+The monthly support and maintenance fee of ₱3,000 is **optional**. The hosting and database fee of ₱3,000 a month applies only while the Developer hosts the system. The Client may stop it at any time with ______ days' written notice, and may hire any other developer or company. Stopping it does not affect the Client's ownership. After it stops, the Developer has no duty to support or fix the Software.
 
 ## 8. Turnover help and warranty
 The Developer will fix defects reported within ______ days after delivery at no extra charge, and give ______ hours of turnover training. Beyond this, the Software is provided as it is. Hosting, database, domain and hardware costs are paid by the Client.

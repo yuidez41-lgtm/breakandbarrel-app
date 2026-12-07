@@ -11,13 +11,13 @@ At least 1 hour (₱150), then by the minute (₱2.50), with no free minutes. Ed
 ## Setter and kitchen
 - Setter (racks the balls) signs in and sees only the tables calling for them and the tables in play.
 - `/kitchen` is a full-screen order board for the kitchen (Food), with a Drinks tab (`/kitchen?station=bar`). The kitchen login shows the same board.
-- Table tablets have call buttons (rack, waiter, bill). Each can be used again only after 1 minute; orders are at least 20 seconds apart. Menu items show a photo only if one is added in Settings > Menu.
+- Guests call for rack, waiter or bill from the ordering page. Each can be used again only after 1 minute. Menu items show a photo only if one is added in Settings > Menu.
+
+## Customer ordering (`/order?table=3`)
+Settings > Business > Customer ordering QR codes prints one code per table. Guests order on their own phone while that table has a game running. A phone's first order waits for a waiter to tap Confirm; later orders from it go straight through until the table is paid. The page can only read the menu and that phone's own orders (`src/server/guest.ts`). Needs internet on the guest's phone, and a staff device open to pass orders on.
 
 ## Staff alerts
 A call shows a card on the signed-in waiter, cashier and manager devices (rack calls: setter, cashier, manager) and rings until someone taps "I'm on it"; the guest then sees who is coming. Orders marked ready also alert them. Tap "Turn on alerts" on each phone for vibration and notifications. The app must stay open (it can be in the background; some phones still put it to sleep). iPhones do not vibrate for web apps.
-
-## Table tablets (`/kiosk`)
-Open `/kiosk` on the tablet and pick its table once (or open `/kiosk?table=3`). Guests choose Dine in or Take out and order; the order goes straight to the bar and kitchen queue and the staff screen beeps. If the table clock has not started, the order waits as a tablet tab and moves onto the session when it starts. To leave the menu: press and hold the logo, then enter a manager PIN. Use the tablet's screen pinning so guests cannot leave the page. Note: a tablet holds a copy of the shop data, like any other synced device.
 
 ## Sync on Vercel
 Vercel needs a store to share data between devices (a custom name prefix on the store variables is fine):
@@ -76,10 +76,10 @@ Overview page (live KPIs, live tables, sales chart with hover, payment mix, top 
 - Settings > Business > Connect another device shows a QR code that opens a screen already connected.
 - Settings > Payments sets what the shop accepts (GCash with its QR, card brands).
 - Kitchen tablet (/kitchen): order tickets, plus the menu with "Sold out" and PIN-protected editing.
-- Table tablets can run the Android app in `android/`.
+- Staff phones can run the Android app in `android/`.
 
 ## Connecting devices
 - The live site needs the database variables (added by Upstash) and `BB_SYNC_KEY`, ticked for **Production** only. Only the production deployment of `main` opens the database.
 - First time: the owner types the sync key once, then gives each account a password of 8 characters or more.
 - After that, signing in on a new device connects it. Five wrong tries block the account for five minutes. Changing or deleting an account signs its devices out.
-- Tablets, kitchen and TV connect by QR code (Settings > Business).
+- Kitchen and TV connect by QR code (Settings > Business).
