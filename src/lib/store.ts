@@ -146,6 +146,11 @@ export const activeSessionFor = (d: DB, tableId: string) =>
 export const ordersFor = (d: DB, t: { sessionId?: string; tabId?: string }) =>
   d.orders.filter((o) => (t.sessionId ? o.sessionId === t.sessionId : o.tabId === t.tabId));
 export const openShift = (d: DB) => d.shifts.find((s) => !s.closedAt);
+/** Tables still running or unpaid, and walk-in orders not yet paid. A shift cannot close while there are any. */
+export const openBills = (d: DB) => [
+  ...d.sessions.filter((s) => s.status !== "billed").map((s) => d.tables.find((t) => t.id === s.tableId)?.name ?? "A table"),
+  ...d.tabs.filter((t) => t.status === "open" && ordersFor(d, { tabId: t.id }).some((o) => o.items.some((i) => !i.voided && !i.billId))).map((t) => t.name),
+];
 
 /* ---------- table actions ---------- */
 export const actions = {
@@ -451,7 +456,7 @@ export const actions = {
   closeShift(by: string, countedCash: number, counted: Partial<Record<PayMethod, number>> = {}) {
     mutate((d) => {
       const s = openShift(d);
-      if (!s) return;
+      if (!s || openBills(d).length) return;
       const r = shiftReport(d, s.id);
       s.closedAt = nowMs(); s.closedBy = by; s.countedCash = countedCash;
       s.counted = counted;

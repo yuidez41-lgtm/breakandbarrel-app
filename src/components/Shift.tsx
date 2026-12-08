@@ -2,7 +2,7 @@
 import { only } from "@/lib/input";
 import { useState } from "react";
 import { ArrowDownToLine, ArrowUpFromLine, Banknote, ChevronDown, Lock, LockOpen, Minus, Plus, Receipt, Wallet } from "lucide-react";
-import { useDB, actions, openShift, shiftReport } from "@/lib/store";
+import { useDB, actions, openShift, openBills, shiftReport } from "@/lib/store";
 import { fmtDur, fmtTime, peso } from "@/lib/billing";
 import { useUser } from "@/lib/useUser";
 import { inUse, METHODS, statementTotal } from "@/lib/payments";
@@ -59,6 +59,7 @@ export default function Shift() {
   const [moveWhy, setMoveWhy] = useState("");
   const [moveDir, setMoveDir] = useState<1 | -1>(1);
   const [closing, setClosing] = useState(false);
+  const unpaid = openBills(d);
   const [counts, setCounts] = useState<Record<number, number>>({});
   const [openId, setOpenId] = useState<string | null>(null);
   const [seen, setSeen] = useState<Partial<Record<PayMethod, string>>>({});
@@ -69,7 +70,7 @@ export default function Shift() {
   return (
     <div>
       <PageHeader title="Shift" sub={shift ? `Open since ${fmtTime(shift.openedAt)}, opened by ${shift.openedBy}` : "Open a shift to start taking payments."}>
-        {shift ? <Chip tone="ok"><LockOpen size={13} />Shift open, {fmtDur(now - shift.openedAt).slice(0, 5)}</Chip> : <Chip><Lock size={13} />No shift open</Chip>}
+        {shift ? <Chip tone="ok"><LockOpen size={13} />Shift open, {fmtDur(Math.max(0, now - shift.openedAt)).slice(0, 5)}</Chip> : <Chip><Lock size={13} />No shift open</Chip>}
       </PageHeader>
 
       {!shift && (
@@ -126,7 +127,8 @@ export default function Shift() {
                   )}
                 </Card>
                 <Card title="End of shift" hint="Count the drawer, compare with the expected cash, then close.">
-                  <Btn v="danger" size="lg" className="w-full" onClick={() => { setCounts({}); setSeen({}); setClosing(true); }}><Lock size={18} className="mr-2 inline -mt-0.5" />Count cash and close shift</Btn>
+                  {unpaid.length > 0 && <p className="mb-3 rounded-xl bg-ember/10 p-3 text-sm text-ember">Take payment first. Still open: <b>{unpaid.join(", ")}</b></p>}
+                  <Btn v="danger" size="lg" className="w-full" disabled={unpaid.length > 0} onClick={() => { setCounts({}); setSeen({}); setClosing(true); }}><Lock size={18} className="mr-2 inline -mt-0.5" />Count cash and close shift</Btn>
                 </Card>
               </div>
             </div>
@@ -159,7 +161,7 @@ export default function Shift() {
         </Card>
       )}
 
-      {closing && shift && (() => {
+      {closing && shift && unpaid.length === 0 && (() => {
         const r = shiftReport(d, shift.id);
         const diff = Math.round((counted - r.expectedCash) * 100) / 100;
         return (

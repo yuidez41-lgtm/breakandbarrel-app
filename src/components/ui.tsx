@@ -192,9 +192,9 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
 
 export function Stat({ label, value, hint, accent, Icon }: { label: string; value: string; hint?: ReactNode; accent?: boolean; Icon?: React.ComponentType<{ size?: number; className?: string }> }) {
   return (
-    <div className={cx("min-w-0 rounded-2xl border bg-surface p-3 sm:rounded-3xl sm:p-4", accent ? "border-amber/40 sm:glow" : "border-line")}>
+    <div className={cx("@container min-w-0 rounded-2xl border bg-surface p-3 sm:rounded-3xl sm:p-4", accent ? "border-amber/40 sm:glow" : "border-line")}>
       <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wide text-mute sm:tracking-[.14em]">{label}{Icon && <Icon size={16} className={cx("max-sm:hidden", accent && "text-amber")} />}</div>
-      <div className={cx("num mt-1 truncate font-display text-xl font-black tracking-tight sm:mt-2 sm:text-3xl", accent && "text-amber")}>{value}</div>
+      <div className={cx("num mt-1 whitespace-nowrap font-display text-[length:clamp(.875rem,13cqw,1.875rem)] font-black leading-tight tracking-tight sm:mt-2", accent && "text-amber")}>{value}</div>
       {hint && <div className="mt-1 text-xs text-mute">{hint}</div>}
     </div>
   );

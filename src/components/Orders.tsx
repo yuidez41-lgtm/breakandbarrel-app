@@ -122,7 +122,7 @@ export default function Orders() {
                       </span>
                       <div className="min-w-0">
                         <div className="truncate font-display font-extrabold">{s.title}</div>
-                        <div className="truncate text-xs text-mute">{s.sub}</div>
+                        <div className="text-xs text-mute">{s.sub}</div>
                       </div>
                     </div>
                     <div className="text-right">

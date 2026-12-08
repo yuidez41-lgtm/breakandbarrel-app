@@ -19,7 +19,7 @@ const STATIONS: { id: MenuItem["station"]; label: string }[] = [
 
 async function pickPhoto(file: File | undefined, done: (photo: string) => void) {
   if (!file) return;
-  try { done(await toSmallPhoto(file)); } catch {}
+  try { done(await toSmallPhoto(file)); } catch { alert("That picture could not be opened. Use a JPG or PNG."); }
 }
 
 /**
@@ -129,7 +129,7 @@ function MenuForm({ m, cats, onDone, exists }: { m: MenuItem; cats: string[]; on
             <input type="file" accept="image/*" className="sr-only" onChange={(e) => void pickPhoto(e.target.files?.[0], (photo) => setV((x) => ({ ...x, photo })))} />
           </label>
           {v.photo && <button type="button" className="block text-xs font-semibold text-danger" onClick={() => setV({ ...v, photo: undefined })}>Remove photo</button>}
-          <p className="text-xs text-mute">Guests see this on the table tablets.</p>
+          <p className="text-xs text-mute">Guests see this when they scan the table QR.</p>
         </div>
       </div>
       <Field label="Name"><input autoFocus className={inputCls} value={v.name} onChange={(e) => { setV({ ...v, name: e.target.value }); setError(""); }} /></Field>

@@ -216,7 +216,7 @@ export default function Reports() {
                     <span className="num grid h-10 min-w-10 place-items-center rounded-xl bg-surface2 px-2 text-sm font-black">#{b.no}</span>
                     <div className="min-w-0 flex-1"><div className="truncate font-semibold">{b.tableLabel}</div><div className="text-xs text-mute">{new Date(b.at).toLocaleDateString("en-PH", { month: "short", day: "numeric" })} · {fmtTime(b.at)} · {b.cashier}</div></div>
                     <div className="hidden gap-1 sm:flex">{Array.from(new Set(b.payments.map((p) => p.method))).map((m) => <Chip key={m} tone={m === "cash" ? "amber" : m === "gcash" ? "slate" : "violet"}>{methodLabel(m)}</Chip>)}</div>
-                    <span className="num w-28 text-right font-display text-lg font-black text-amber">{peso(b.total)}</span>
+                    <span className="num min-w-28 whitespace-nowrap text-right font-display text-lg font-black text-amber">{peso(b.total)}</span>
                     <ChevronDown size={18} className={cx("text-mute transition", isOpen && "rotate-180")} />
                   </button>
                   {isOpen && (

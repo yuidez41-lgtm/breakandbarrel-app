@@ -109,19 +109,19 @@ export function TableCard({ d, t, now, onOpen }: { d: DB; t: TableDef; now: numb
         <PoolBall n={t.number} className="h-8 w-8" />
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block truncate text-sm font-bold">{s?.customer || t.name}</span>
-          <span className={cx("num block text-[11px] max-sm:line-clamp-2 sm:truncate", ot ? "font-bold text-danger" : "text-mute")}>{detail}</span>
+          <span className={cx("num block text-[11px] line-clamp-2", ot ? "font-bold text-danger" : "text-mute")}>{detail}</span>
         </span>
         <span className={cx("inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold", state === "overtime" ? "bg-danger text-white" : meta.chip)}>
           <meta.Icon size={11} strokeWidth={2.6} /><span className="max-sm:hidden lg:max-2xl:hidden">{meta.label}</span>
         </span>
       </span>
 
-      <span className="mt-1.5 flex min-h-9 flex-wrap items-center justify-between gap-2">
+      <span className={cx("@container mt-1.5 flex min-h-9 items-center justify-between gap-1", !s && "flex-wrap")}>
         {s ? (
           <>
-            <span className={cx("num font-display text-[1.35rem] font-black leading-none tracking-tight sm:text-2xl lg:text-[1.15rem] 2xl:text-[1.75rem]", state === "overtime" && "text-danger", state === "ending" && "text-ember", state === "paused" && "text-slate")}>{clock}</span>
+            <span className={cx("num whitespace-nowrap font-display text-[length:clamp(.8rem,9cqw,1.75rem)] font-black leading-none tracking-tight", state === "overtime" && "text-danger", state === "ending" && "text-ember", state === "paused" && "text-slate")}>{clock}</span>
             <span className="flex items-center gap-1.5">
-              <span className="num font-display text-base font-black text-amber 2xl:text-lg">{total === 0 && s.prepaidPaid > 0 ? <span className="text-ok">PAID</span> : peso(total).replace(".00", "")}</span>
+              <span className="num whitespace-nowrap font-display text-[length:clamp(.7rem,6.4cqw,1.125rem)] font-black text-amber">{total === 0 && s.prepaidPaid > 0 ? <span className="text-ok">PAID</span> : peso(total).replace(".00", "")}</span>
             </span>
           </>
         ) : waiting ? (

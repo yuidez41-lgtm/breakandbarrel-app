@@ -125,11 +125,11 @@ export default function DailyReports() {
                     key={i}
                     onClick={() => pick(t)}
                     aria-label={`${new Date(t).toDateString()}, ${peso(v)}`}
-                    className={cx("relative flex min-h-[4.5rem] flex-col items-start justify-between rounded-2xl border p-2 text-left transition md:min-h-[6.5rem] md:p-3", isSel ? "border-amber ring-2 ring-amber/40" : "border-transparent hover:border-line", t > today && "opacity-50")}
+                    className={cx("@container relative flex min-h-[4.5rem] min-w-0 flex-col items-start justify-between gap-1 rounded-xl border p-1 text-left transition sm:rounded-2xl sm:p-2 md:min-h-[6.5rem] md:p-3", isSel ? "border-amber ring-2 ring-amber/40" : "border-transparent hover:border-line", t > today && "opacity-50")}
                     style={{ background: v > 0 ? `rgba(245,165,36,${0.1 + (v / max) * 0.45})` : "#1c1c1f" }}
                   >
                     <span className={cx("num text-sm font-bold md:text-base", isToday ? "grid h-7 w-7 place-items-center rounded-full bg-amber text-night" : "text-ink/90")}>{new Date(t).getDate()}</span>
-                    <span className="num font-display text-xs font-black leading-none md:text-xl">{v > 0 ? "₱" + short(v) : ""}</span>
+                    <span className="num whitespace-nowrap font-display text-[length:clamp(.5625rem,24cqw,1.25rem)] font-black leading-none">{v > 0 ? "₱" + short(v) : ""}</span>
                     <span className="text-[10px] leading-none text-ink/60 md:text-xs">{n > 0 ? `${n} bill${n > 1 ? "s" : ""}` : ""}</span>
                   </button>
                 );

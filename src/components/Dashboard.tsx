@@ -97,9 +97,9 @@ export default function Dashboard() {
   })();
 
   const kpi = (label: string, value: string, hint: React.ReactNode, Icon: typeof Wallet, accent = false) => (
-    <div className={cx("min-w-0 rounded-2xl border bg-surface p-3 sm:p-4", accent ? "border-amber/40 sm:glow" : "border-line")}>
+    <div className={cx("@container min-w-0 rounded-2xl border bg-surface p-3 sm:p-4", accent ? "border-amber/40 sm:glow" : "border-line")}>
       <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-mute sm:text-xs">{label}<Icon size={16} className={cx("max-sm:hidden", accent && "text-amber")} /></div>
-      <div className={cx("num mt-1 truncate font-display text-xl font-black tracking-tight sm:mt-2 sm:text-3xl", accent && "text-amber")}>{value}</div>
+      <div className={cx("num mt-1 whitespace-nowrap font-display text-[length:clamp(.875rem,13cqw,1.875rem)] font-black leading-tight tracking-tight sm:mt-2", accent && "text-amber")}>{value}</div>
       <div className="mt-1 text-xs text-mute">{hint}</div>
     </div>
   );
