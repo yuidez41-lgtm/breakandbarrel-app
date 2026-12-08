@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.ValueCallback;
@@ -15,6 +16,10 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 
 /**
  * One app, two builds. Table tablets (kiosk): full screen, awake, guests cannot leave.
@@ -25,6 +30,7 @@ public class MainActivity extends Activity {
     private String start;
     private boolean kiosk;
     private ValueCallback<Uri[]> picking;
+    private View loading;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -35,7 +41,7 @@ public class MainActivity extends Activity {
         final String home = Uri.parse(start).getHost();
 
         web = new WebView(this);
-        web.setBackgroundColor(Color.BLACK);
+        web.setBackgroundColor(getResources().getColor(R.color.night, null));
         web.setLongClickable(!kiosk);
         web.setHapticFeedbackEnabled(!kiosk);
         // lets staff choose a menu photo or payment QR
@@ -64,12 +70,46 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onPageFinished(WebView v, String url) {
+                loaded();
+            }
+
+            @Override
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (r.isForMainFrame()) offline();
             }
         });
-        setContentView(web);
+        FrameLayout screen = new FrameLayout(this);
+        screen.addView(web);
+        loading = loadingScreen();
+        screen.addView(loading);
+        setContentView(screen);
         web.loadUrl(start);
+    }
+
+    /** The logo and a spinner, shown until the first page is ready. */
+    private View loadingScreen() {
+        float dp = getResources().getDisplayMetrics().density;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setBackgroundColor(getResources().getColor(R.color.night, null));
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.loading_logo);
+        box.addView(logo, new LinearLayout.LayoutParams((int) (270 * dp), (int) (90 * dp)));
+        ProgressBar spin = new ProgressBar(this);
+        spin.getIndeterminateDrawable().setTint(Color.parseColor("#F5A524"));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams((int) (36 * dp), (int) (36 * dp));
+        p.topMargin = (int) (36 * dp);
+        box.addView(spin, p);
+        return box;
+    }
+
+    private void loaded() {
+        if (loading == null) return;
+        final View gone = loading;
+        loading = null;
+        gone.animate().alpha(0).setStartDelay(700).setDuration(300).withEndAction(() -> gone.setVisibility(View.GONE));
     }
 
     private void offline() {
